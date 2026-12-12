@@ -1,0 +1,7 @@
+dataset_config,comparison,graph_mode,n_bootstrap,seed,test_N,n_profile_groups,observed_ap_control,observed_ap_graph,observed_ap_diff,boot_mean_diff,boot_median_diff,boot_std_diff,ci_95_lower,ci_95_upper,crosses_zero
+A,CatBoost + 1-Hop vs CatBoost (Control),CatBoost + 1-Hop,1000,42,49809,44718,0.460374,0.458403,-0.001972,-0.00194,-0.001959,0.0008,-0.003429,-0.000298,False
+A,CatBoost + 1&2-Hop vs CatBoost (Control),CatBoost + 1&2-Hop,1000,42,49809,44718,0.460374,0.459202,-0.001172,-0.001114,-0.001118,0.000909,-0.00289,0.000666,True
+B1,CatBoost + 1-Hop vs CatBoost (Control),CatBoost + 1-Hop,1000,42,20001,14353,0.324653,0.324114,-0.000539,-0.000356,-0.000345,0.001626,-0.003477,0.002725,True
+B1,CatBoost + 1&2-Hop vs CatBoost (Control),CatBoost + 1&2-Hop,1000,42,20001,14353,0.324653,0.323229,-0.001424,-0.001377,-0.001346,0.001593,-0.004476,0.001759,True
+B2,CatBoost + 1-Hop vs CatBoost (Control),CatBoost + 1-Hop,1000,42,20001,14353,0.879964,0.879419,-0.000545,-0.000532,-0.000552,0.000485,-0.00145,0.000393,True
+B2,CatBoost + 1&2-Hop vs CatBoost (Control),CatBoost + 1&2-Hop,1000,42,20001,14353,0.879964,0.879444,-0.00052,-0.000519,-0.000528,0.000495,-0.001421,0.000467,True

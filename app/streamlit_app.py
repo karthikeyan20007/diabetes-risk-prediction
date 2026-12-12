@@ -1,0 +1,277 @@
+"""Streamlit Explanation & Guidance Dashboard for Diabetes Risk Prediction."""
+
+from pathlib import Path
+import sys
+import streamlit as st
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from app.components import (
+    inject_custom_css,
+    render_about_page,
+    render_educational_guidance,
+    render_header,
+    render_medical_disclaimer,
+    render_prediction_results,
+    render_research_findings,
+)
+from app.inference import load_artifacts, predict_profile
+from app.validation import (
+    BRFSS_AGE_OPTIONS,
+    EDUCATION_OPTIONS,
+    GENHLTH_OPTIONS,
+    INCOME_OPTIONS,
+    validate_clinical_input,
+    validate_survey_input,
+)
+
+
+st.set_page_config(
+    page_title="Diabetes Classification & Graph Analysis Explorer",
+    page_icon="🩺",
+    layout="wide",
+)
+
+
+@st.cache_resource
+def get_bundle():
+    """Load pre-exported frozen models, imputers, and dev graph indices once."""
+    return load_artifacts(PROJECT_ROOT)
+
+
+SURVEY_PRESETS = {
+    "Fictional Moderate Profile (Positive-Side Example)": {
+        "Age": 10, "BMI": 33.0, "HighBP": 1, "HighChol": 1, "CholCheck": 1,
+        "Smoker": 1, "Stroke": 0, "HeartDiseaseorAttack": 0, "PhysActivity": 0,
+        "Fruits": 0, "Veggies": 1, "HvyAlcoholConsump": 0, "AnyHealthcare": 1,
+        "NoDocbcCost": 0, "GenHlth": 4, "MentHlth": 5.0, "PhysHlth": 10.0,
+        "DiffWalk": 1, "Sex": 1, "Education": 4, "Income": 5,
+    },
+    "Fictional Near-Threshold Profile": {
+        "Age": 9, "BMI": 28.0, "HighBP": 1, "HighChol": 0, "CholCheck": 1,
+        "Smoker": 0, "Stroke": 0, "HeartDiseaseorAttack": 0, "PhysActivity": 1,
+        "Fruits": 1, "Veggies": 1, "HvyAlcoholConsump": 0, "AnyHealthcare": 1,
+        "NoDocbcCost": 0, "GenHlth": 3, "MentHlth": 0.0, "PhysHlth": 2.0,
+        "DiffWalk": 0, "Sex": 0, "Education": 5, "Income": 6,
+    },
+    "Fictional Lower-Score Profile": {
+        "Age": 4, "BMI": 23.0, "HighBP": 0, "HighChol": 0, "CholCheck": 1,
+        "Smoker": 0, "Stroke": 0, "HeartDiseaseorAttack": 0, "PhysActivity": 1,
+        "Fruits": 1, "Veggies": 1, "HvyAlcoholConsump": 0, "AnyHealthcare": 1,
+        "NoDocbcCost": 0, "GenHlth": 2, "MentHlth": 0.0, "PhysHlth": 0.0,
+        "DiffWalk": 0, "Sex": 0, "Education": 6, "Income": 8,
+    },
+}
+
+CLINICAL_PRESETS = {
+    "Fictional Typical Adult (Custom/Valid)": {
+        "gender": "Female", "age": 52.0, "hypertension": 1, "heart_disease": 0,
+        "smoking_history": "never", "bmi": 31.2, "HbA1c_level": 6.2, "blood_glucose_level": 145.0,
+    },
+    "Fictional Near-Threshold Profile": {
+        "gender": "Male", "age": 56.0, "hypertension": 1, "heart_disease": 0,
+        "smoking_history": "former", "bmi": 29.5, "HbA1c_level": 5.7, "blood_glucose_level": 126.0,
+    },
+    "Fictional Lower-Score Profile": {
+        "gender": "Female", "age": 29.0, "hypertension": 0, "heart_disease": 0,
+        "smoking_history": "never", "bmi": 22.4, "HbA1c_level": 4.8, "blood_glucose_level": 90.0,
+    },
+}
+
+
+def render_survey_mode(bundle) -> None:
+    """Mode A: CDC BRFSS 2015 survey inputs and prediction."""
+    st.header("Mode A: Lifestyle Survey (CDC BRFSS 2015)")
+    st.write(
+        "Enter fictional or test survey responses matching the 21 CDC BRFSS 2015 predictor definitions. "
+        "All inputs are validated against the Phase 3 data dictionary before scoring."
+    )
+
+    preset_name = st.selectbox("Load a Fictional Sample Profile (Optional)", list(SURVEY_PRESETS.keys()))
+    preset = SURVEY_PRESETS[preset_name]
+
+    with st.form("survey_form"):
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            age_band = st.selectbox(
+                "Age Band (18–24 to 80+)",
+                options=[None] + list(BRFSS_AGE_OPTIONS.keys()),
+                index=list(BRFSS_AGE_OPTIONS.keys()).index(preset["Age"]) + 1,
+                format_func=lambda v: "— Select Age Band —" if v is None else BRFSS_AGE_OPTIONS[v],
+            )
+            bmi = st.number_input("BMI (kg/m²)", min_value=0.0, max_value=200.0, value=float(preset["BMI"]), step=0.5)
+            sex = st.radio("Reported Sex", options=[0, 1], index=preset["Sex"], format_func=lambda x: "Female (0)" if x == 0 else "Male (1)", horizontal=True)
+            high_bp = st.selectbox("High Blood Pressure (HighBP)", [0, 1], index=preset["HighBP"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            high_chol = st.selectbox("High Cholesterol (HighChol)", [0, 1], index=preset["HighChol"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            chol_check = st.selectbox("Cholesterol Check in Past 5 yrs", [0, 1], index=preset["CholCheck"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            phys_act = st.selectbox("Physical Activity (Past 30 days)", [0, 1], index=preset["PhysActivity"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+
+        with c2:
+            gen_hlth = st.selectbox("General Health (GenHlth)", list(GENHLTH_OPTIONS.keys()), index=preset["GenHlth"] - 1, format_func=lambda v: GENHLTH_OPTIONS[v])
+            ment_hlth = st.number_input("Mental Health Unwell Days (0–30)", min_value=0.0, max_value=30.0, value=float(preset["MentHlth"]), step=1.0)
+            phys_hlth = st.number_input("Physical Health Unwell Days (0–30)", min_value=0.0, max_value=30.0, value=float(preset["PhysHlth"]), step=1.0)
+            diff_walk = st.selectbox("Difficulty Walking / Stairs", [0, 1], index=preset["DiffWalk"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            stroke = st.selectbox("Ever Told Had a Stroke", [0, 1], index=preset["Stroke"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            heart = st.selectbox("Coronary Heart Disease / Attack", [0, 1], index=preset["HeartDiseaseorAttack"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            smoker = st.selectbox("Smoked 100+ Cigarettes Lifetime", [0, 1], index=preset["Smoker"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+
+        with c3:
+            fruits = st.selectbox("Consume Fruit 1+ Times/Day", [0, 1], index=preset["Fruits"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            veggies = st.selectbox("Consume Vegetables 1+ Times/Day", [0, 1], index=preset["Veggies"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            hvy_alc = st.selectbox("Heavy Alcohol Consumption", [0, 1], index=preset["HvyAlcoholConsump"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            any_hc = st.selectbox("Any Healthcare Coverage", [0, 1], index=preset["AnyHealthcare"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            no_doc = st.selectbox("Skipped Doctor Due to Cost (12 mo)", [0, 1], index=preset["NoDocbcCost"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            edu = st.selectbox("Education Level", list(EDUCATION_OPTIONS.keys()), index=preset["Education"] - 1, format_func=lambda v: EDUCATION_OPTIONS[v])
+            inc = st.selectbox("Household Income Scale", list(INCOME_OPTIONS.keys()), index=preset["Income"] - 1, format_func=lambda v: INCOME_OPTIONS[v])
+
+        submitted = st.form_submit_button("Estimate Survey Model Score", type="primary")
+
+    if submitted:
+        raw_input = {
+            "HighBP": high_bp, "HighChol": high_chol, "CholCheck": chol_check,
+            "BMI": bmi, "Smoker": smoker, "Stroke": stroke,
+            "HeartDiseaseorAttack": heart, "PhysActivity": phys_act,
+            "Fruits": fruits, "Veggies": veggies, "HvyAlcoholConsump": hvy_alc,
+            "AnyHealthcare": any_hc, "NoDocbcCost": no_doc, "GenHlth": gen_hlth,
+            "MentHlth": ment_hlth, "PhysHlth": phys_hlth, "DiffWalk": diff_walk,
+            "Sex": sex, "Age": age_band, "Education": edu, "Income": inc,
+        }
+        ok, errors, warnings, cleaned = validate_survey_input(raw_input)
+        if not ok:
+            for err in errors:
+                st.error(err)
+        else:
+            result = predict_profile(cleaned, "A", bundle)
+            render_prediction_results(result, cleaned["BMI"], int(cleaned["HighBP"]), warnings)
+            render_educational_guidance()
+
+
+def render_clinical_mode(bundle) -> None:
+    """Mode B: Clinical Dataset B1 (6 non-lab features) and B2 (8 features + units)."""
+    st.header("Mode B: Clinical Profile (B1 Non-Lab & B2 With Labs)")
+
+    sub_mode = st.radio(
+        "Choose Clinical Feature Set",
+        options=["B1", "B2"],
+        format_func=lambda m: (
+            "B1 — Non-Laboratory Profile (6 features)"
+            if m == "B1"
+            else "B2 — Laboratory-Assisted Profile (all 8 features incl. HbA1c & Glucose)"
+        ),
+        horizontal=True,
+    )
+
+    if sub_mode == "B2":
+        st.warning(
+            "**B2 Label-Construction Note:** Cohort B2 uses `HbA1c_level` (`%`) and `blood_glucose_level` "
+            "(`mg/dL`). As shown in Phase 4 & 6 audits, high B2 scores reflect diagnostic cutoff rules in "
+            "the dataset's recorded label rather than future risk prediction."
+        )
+
+    preset_name = st.selectbox("Load a Fictional Clinical Preset (Optional)", list(CLINICAL_PRESETS.keys()))
+    preset = CLINICAL_PRESETS[preset_name]
+
+    with st.form("clinical_form"):
+        c1, c2 = st.columns(2)
+        with c1:
+            age = st.number_input("Age (years)", min_value=0.0, max_value=120.0, value=float(preset["age"]), step=1.0)
+            bmi = st.number_input("BMI (kg/m²)", min_value=0.0, max_value=200.0, value=float(preset["bmi"]), step=0.5)
+            gender = st.selectbox("Gender", options=["Female", "Male", "Other"], index=["Female", "Male", "Other"].index(preset["gender"]))
+
+        with c2:
+            hypertension = st.selectbox("Hypertension History", [0, 1], index=preset["hypertension"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            heart_disease = st.selectbox("Heart Disease History", [0, 1], index=preset["heart_disease"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            smoke_options = ["never", "former", "current", "not current", "ever", "No Info", "Other / Unlisted"]
+            smoking_choice = st.selectbox(
+                "Smoking History",
+                options=smoke_options,
+                index=smoke_options.index(preset["smoking_history"]),
+            )
+            custom_smoke = st.text_input(
+                "Custom Smoking Text (only if 'Other / Unlisted' selected)",
+                value="unlisted_category",
+            )
+
+        if sub_mode == "B2":
+            st.markdown("#### Required Laboratory Measurements & Units")
+            l1, l2, l3, l4 = st.columns(4)
+            with l1:
+                hba1c = st.number_input("HbA1c Level", min_value=0.0, max_value=30.0, value=float(preset["HbA1c_level"]), step=0.1)
+            with l2:
+                hba1c_unit = st.selectbox("HbA1c Unit", options=["%", "mmol/mol (unsupported)", "Missing"])
+            with l3:
+                glucose = st.number_input("Blood Glucose Level", min_value=0.0, max_value=1000.0, value=float(preset["blood_glucose_level"]), step=1.0)
+            with l4:
+                glucose_unit = st.selectbox("Blood Glucose Unit", options=["mg/dL", "mmol/L (unsupported)", "Missing"])
+        else:
+            hba1c, hba1c_unit, glucose, glucose_unit = None, None, None, None
+
+        submitted = st.form_submit_button(f"Estimate Model {sub_mode} Score", type="primary")
+
+    if submitted:
+        smoke_val = custom_smoke if smoking_choice == "Other / Unlisted" else smoking_choice
+        raw_input = {
+            "gender": gender,
+            "age": age,
+            "hypertension": hypertension,
+            "heart_disease": heart_disease,
+            "smoking_history": smoke_val,
+            "bmi": bmi,
+        }
+        if sub_mode == "B2":
+            raw_input.update(
+                {
+                    "HbA1c_level": hba1c,
+                    "hba1c_unit": hba1c_unit,
+                    "blood_glucose_level": glucose,
+                    "glucose_unit": glucose_unit,
+                }
+            )
+
+        ok, errors, warnings, cleaned = validate_clinical_input(raw_input, mode=sub_mode)
+        if not ok:
+            for err in errors:
+                st.error(err)
+        else:
+            result = predict_profile(cleaned, sub_mode, bundle)
+            render_prediction_results(result, cleaned["bmi"], int(cleaned["hypertension"]), warnings)
+            render_educational_guidance()
+
+
+def main() -> None:
+    inject_custom_css()
+    render_header()
+    render_medical_disclaimer()
+
+    bundle = get_bundle()
+
+    st.sidebar.title("Navigation")
+    page = st.sidebar.radio(
+        "Select Section",
+        [
+            "Survey Mode (Cohort A)",
+            "Clinical Mode (Cohort B1 & B2)",
+            "Research Findings & Evaluation",
+            "About the Project",
+        ],
+    )
+    st.sidebar.markdown("---")
+    st.sidebar.caption(
+        "Uses frozen Phase 4–6 CatBoost models (`A`, `B1`, `B2`) and development-only `k=15` "
+        "similarity lookup. No model retraining or test-data access occurs in this interface."
+    )
+
+    if page == "Survey Mode (Cohort A)":
+        render_survey_mode(bundle)
+    elif page == "Clinical Mode (Cohort B1 & B2)":
+        render_clinical_mode(bundle)
+    elif page == "Research Findings & Evaluation":
+        render_research_findings(PROJECT_ROOT)
+    else:
+        render_about_page()
+
+
+if __name__ == "__main__":
+    main()
