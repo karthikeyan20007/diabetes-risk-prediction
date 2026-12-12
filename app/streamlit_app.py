@@ -1,4 +1,4 @@
-"""Streamlit Explanation & Guidance Dashboard for Diabetes Risk Prediction."""
+"""Streamlit Explanation & Guidance Dashboard (Phase 8 Aligned Architecture)."""
 
 from pathlib import Path
 import sys
@@ -17,7 +17,12 @@ from app.components import (
     render_prediction_results,
     render_research_findings,
 )
-from app.inference import load_artifacts, predict_profile
+from app.inference import (
+    MODEL_MODE_OPTIONS,
+    load_artifacts,
+    predict_all_branches,
+    predict_profile,
+)
 from app.validation import (
     BRFSS_AGE_OPTIONS,
     EDUCATION_OPTIONS,
@@ -29,7 +34,7 @@ from app.validation import (
 
 
 st.set_page_config(
-    page_title="Diabetes Classification & Graph Analysis Explorer",
+    page_title="Diabetes Risk Prediction & Graph Analysis Explorer",
     page_icon="🩺",
     layout="wide",
 )
@@ -37,26 +42,26 @@ st.set_page_config(
 
 @st.cache_resource
 def get_bundle():
-    """Load pre-exported frozen models, imputers, and dev graph indices once."""
+    """Load pre-exported frozen models, imputers, metadata, and dev graph indices once."""
     return load_artifacts(PROJECT_ROOT)
 
 
 SURVEY_PRESETS = {
-    "Fictional Moderate Profile (Positive-Side Example)": {
+    "Test B — High-Score Profile (Fictional Survey)": {
         "Age": 10, "BMI": 33.0, "HighBP": 1, "HighChol": 1, "CholCheck": 1,
         "Smoker": 1, "Stroke": 0, "HeartDiseaseorAttack": 0, "PhysActivity": 0,
         "Fruits": 0, "Veggies": 1, "HvyAlcoholConsump": 0, "AnyHealthcare": 1,
         "NoDocbcCost": 0, "GenHlth": 4, "MentHlth": 5.0, "PhysHlth": 10.0,
         "DiffWalk": 1, "Sex": 1, "Education": 4, "Income": 5,
     },
-    "Fictional Near-Threshold Profile": {
+    "Test C — Near-Cutoff Profile (Fictional Survey)": {
         "Age": 9, "BMI": 28.0, "HighBP": 1, "HighChol": 0, "CholCheck": 1,
         "Smoker": 0, "Stroke": 0, "HeartDiseaseorAttack": 0, "PhysActivity": 1,
         "Fruits": 1, "Veggies": 1, "HvyAlcoholConsump": 0, "AnyHealthcare": 1,
         "NoDocbcCost": 0, "GenHlth": 3, "MentHlth": 0.0, "PhysHlth": 2.0,
         "DiffWalk": 0, "Sex": 0, "Education": 5, "Income": 6,
     },
-    "Fictional Lower-Score Profile": {
+    "Test A — Low-Score Profile (Fictional Survey)": {
         "Age": 4, "BMI": 23.0, "HighBP": 0, "HighChol": 0, "CholCheck": 1,
         "Smoker": 0, "Stroke": 0, "HeartDiseaseorAttack": 0, "PhysActivity": 1,
         "Fruits": 1, "Veggies": 1, "HvyAlcoholConsump": 0, "AnyHealthcare": 1,
@@ -70,7 +75,7 @@ CLINICAL_PRESETS = {
         "gender": "Female", "age": 52.0, "hypertension": 1, "heart_disease": 0,
         "smoking_history": "never", "bmi": 31.2, "HbA1c_level": 6.2, "blood_glucose_level": 145.0,
     },
-    "Fictional Near-Threshold Profile": {
+    "Fictional Near-Cutoff Profile": {
         "gender": "Male", "age": 56.0, "hypertension": 1, "heart_disease": 0,
         "smoking_history": "former", "bmi": 29.5, "HbA1c_level": 5.7, "blood_glucose_level": 126.0,
     },
@@ -81,7 +86,7 @@ CLINICAL_PRESETS = {
 }
 
 
-def render_survey_mode(bundle) -> None:
+def render_survey_mode(bundle, model_mode: str) -> None:
     """Mode A: CDC BRFSS 2015 survey inputs and prediction."""
     st.header("Mode A: Lifestyle Survey (CDC BRFSS 2015)")
     st.write(
@@ -143,12 +148,19 @@ def render_survey_mode(bundle) -> None:
             for err in errors:
                 st.error(err)
         else:
-            result = predict_profile(cleaned, "A", bundle)
-            render_prediction_results(result, cleaned["BMI"], int(cleaned["HighBP"]), warnings)
-            render_educational_guidance()
+            result = predict_profile(cleaned, "A", bundle, model_mode=model_mode)
+            branches = predict_all_branches(cleaned, "A", bundle)
+            render_prediction_results(
+                result,
+                cleaned["BMI"],
+                int(cleaned["HighBP"]),
+                warnings,
+                branch_comparison_rows=branches,
+            )
+            render_educational_guidance(result)
 
 
-def render_clinical_mode(bundle) -> None:
+def render_clinical_mode(bundle, model_mode: str) -> None:
     """Mode B: Clinical Dataset B1 (6 non-lab features) and B2 (8 features + units)."""
     st.header("Mode B: Clinical Profile (B1 Non-Lab & B2 With Labs)")
 
@@ -235,9 +247,16 @@ def render_clinical_mode(bundle) -> None:
             for err in errors:
                 st.error(err)
         else:
-            result = predict_profile(cleaned, sub_mode, bundle)
-            render_prediction_results(result, cleaned["bmi"], int(cleaned["hypertension"]), warnings)
-            render_educational_guidance()
+            result = predict_profile(cleaned, sub_mode, bundle, model_mode=model_mode)
+            branches = predict_all_branches(cleaned, sub_mode, bundle)
+            render_prediction_results(
+                result,
+                cleaned["bmi"],
+                int(cleaned["hypertension"]),
+                warnings,
+                branch_comparison_rows=branches,
+            )
+            render_educational_guidance(result)
 
 
 def main() -> None:
@@ -257,16 +276,24 @@ def main() -> None:
             "About the Project",
         ],
     )
+
     st.sidebar.markdown("---")
+    st.sidebar.subheader("Model Selection")
+    model_mode = st.sidebar.radio(
+        "CatBoost Configuration",
+        options=list(MODEL_MODE_OPTIONS.keys()),
+        index=0,
+        format_func=lambda k: MODEL_MODE_OPTIONS[k],
+    )
     st.sidebar.caption(
-        "Uses frozen Phase 4–6 CatBoost models (`A`, `B1`, `B2`) and development-only `k=15` "
-        "similarity lookup. No model retraining or test-data access occurs in this interface."
+        "All 3 model configurations (`Control`, `1-Hop`, `1&2-Hop`) use frozen development-fitted CatBoost models "
+        "and frozen Phase 4–5 cutoffs. Control CatBoost achieved the highest held-out Test AP across A, B1, and B2."
     )
 
     if page == "Survey Mode (Cohort A)":
-        render_survey_mode(bundle)
+        render_survey_mode(bundle, model_mode)
     elif page == "Clinical Mode (Cohort B1 & B2)":
-        render_clinical_mode(bundle)
+        render_clinical_mode(bundle, model_mode)
     elif page == "Research Findings & Evaluation":
         render_research_findings(PROJECT_ROOT)
     else:
