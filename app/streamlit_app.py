@@ -1,14 +1,19 @@
 """Streamlit Explanation & Guidance Dashboard (Phase 8 Aligned Architecture)."""
 
 from pathlib import Path
+import importlib
 import sys
 import streamlit as st
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+APP_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = APP_DIR.parent
+for _path in (str(APP_DIR), str(PROJECT_ROOT)):
+    if _path in sys.path:
+        sys.path.remove(_path)
+    sys.path.insert(0, _path)
+importlib.invalidate_caches()
 
-from app.components import (
+from components import (
     inject_custom_css,
     render_about_page,
     render_educational_guidance,
@@ -17,13 +22,13 @@ from app.components import (
     render_prediction_results,
     render_research_findings,
 )
-from app.inference import (
+from inference import (
     MODEL_MODE_OPTIONS,
     load_artifacts,
     predict_all_branches,
     predict_profile,
 )
-from app.validation import (
+from validation import (
     BRFSS_AGE_OPTIONS,
     EDUCATION_OPTIONS,
     GENHLTH_OPTIONS,

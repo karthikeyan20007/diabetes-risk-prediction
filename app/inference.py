@@ -1,5 +1,7 @@
 """Aligned inference, per-model TreeSHAP, and dev-only graph lookup for Phase 8."""
 
+import importlib
+import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -9,16 +11,48 @@ import pandas as pd
 from catboost import CatBoostClassifier, Pool
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+_project_root_str = str(PROJECT_ROOT)
+if sys.path[:1] != [_project_root_str]:
+    if _project_root_str in sys.path:
+        sys.path.remove(_project_root_str)
+    sys.path.insert(0, _project_root_str)
+importlib.invalidate_caches()
+
+_expected_src_dir = (PROJECT_ROOT / "src").resolve()
+_cached_src = sys.modules.get("src")
+if _cached_src is not None:
+    _src_paths = [Path(p).resolve() for p in getattr(_cached_src, "__path__", [])]
+    _src_file = getattr(_cached_src, "__file__", None)
+    if _expected_src_dir not in _src_paths and (
+        _src_file is None or Path(_src_file).resolve().parent != _expected_src_dir
+    ):
+        for _mod in [k for k in sys.modules if k == "src" or k.startswith("src.")]:
+            sys.modules.pop(_mod, None)
 
 from src.graph_construction import GRAPH_A_FEATURES, GRAPH_B_FEATURES
-from src.graph_features import (
-    ONE_HOP_COLS,
-    TWO_HOP_COLS,
-    compute_one_hop_summaries,
-    compute_two_hop_summaries,
-)
+try:
+    from src.graph_features import (
+        ONE_HOP_COLS,
+        TWO_HOP_COLS,
+        compute_one_hop_summaries,
+        compute_two_hop_summaries,
+    )
+except ModuleNotFoundError:
+    _gf_path = _expected_src_dir / "graph_features.py"
+    if not _gf_path.is_file():
+        raise
+    _spec = importlib.util.spec_from_file_location("src.graph_features", _gf_path)
+    if _spec is None or _spec.loader is None:
+        raise
+    _gf_mod = importlib.util.module_from_spec(_spec)
+    sys.modules["src.graph_features"] = _gf_mod
+    if "src" in sys.modules:
+        setattr(sys.modules["src"], "graph_features", _gf_mod)
+    _spec.loader.exec_module(_gf_mod)
+    ONE_HOP_COLS = _gf_mod.ONE_HOP_COLS
+    TWO_HOP_COLS = _gf_mod.TWO_HOP_COLS
+    compute_one_hop_summaries = _gf_mod.compute_one_hop_summaries
+    compute_two_hop_summaries = _gf_mod.compute_two_hop_summaries
 from src.preprocessing import (
     COHORT_A_FEATURES,
     COHORT_B1_FEATURES,
