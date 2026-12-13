@@ -33,6 +33,7 @@ from validation import (
     EDUCATION_OPTIONS,
     GENHLTH_OPTIONS,
     INCOME_OPTIONS,
+    calculate_bmi_from_cm_kg,
     validate_clinical_input,
     validate_survey_input,
 )
@@ -123,6 +124,65 @@ def render_survey_mode(bundle, model_mode: str) -> None:
     st.caption("Tip: Check every field before submitting. The sample values are not your personal health information.")
     preset = SURVEY_PRESETS[preset_name]
 
+    if "survey_bmi_input" not in st.session_state or st.session_state.get("survey_last_preset") != preset_name:
+        st.session_state["survey_bmi_input"] = float(preset["BMI"])
+        st.session_state["survey_last_preset"] = preset_name
+
+    with st.expander("Need help finding your BMI? Calculate it from height (cm) and weight (kg)", expanded=False):
+        st.caption(
+            "Enter height in centimetres and weight in kilograms to calculate BMI = weight (kg) / [height (m)]². "
+            "You can apply the result to the form below or enter BMI manually inside the form."
+        )
+        hc1, hc2, hc3 = st.columns([1, 1, 1])
+        with hc1:
+            calc_height_cm = st.number_input(
+                "Height (cm)",
+                min_value=0.0,
+                max_value=300.0,
+                value=170.0,
+                step=1.0,
+                format="%.1f",
+                key="survey_calc_height_cm",
+                help="Enter adult height in centimetres (accepted range: 100.0–250.0 cm).",
+            )
+        with hc2:
+            calc_weight_kg = st.number_input(
+                "Weight (kg)",
+                min_value=0.0,
+                max_value=400.0,
+                value=70.0,
+                step=0.5,
+                format="%.1f",
+                key="survey_calc_weight_kg",
+                help="Enter weight in kilograms (accepted range: 25.0–300.0 kg).",
+            )
+
+        bmi_ok, calc_bmi, calc_err, calc_warn = calculate_bmi_from_cm_kg(calc_height_cm, calc_weight_kg)
+        with hc3:
+            if bmi_ok and calc_bmi is not None:
+                st.metric("Calculated BMI", f"{calc_bmi:.1f} kg/m²")
+                st.caption(f"Formula: {calc_weight_kg:.1f} / ({calc_height_cm / 100.0:.2f})²")
+            else:
+                st.metric("Calculated BMI", "Invalid input")
+
+        if calc_err:
+            st.error(calc_err)
+        elif calc_warn:
+            st.warning(calc_warn)
+
+        if st.button(
+            "Use calculated BMI in form",
+            disabled=not bmi_ok,
+            key="apply_calculated_bmi_btn",
+            help="Copies the calculated BMI above into the Body Mass Index (BMI) field of the survey form.",
+        ):
+            if bmi_ok and calc_bmi is not None:
+                st.session_state["survey_bmi_input"] = float(calc_bmi)
+                st.success(
+                    f"Applied calculated BMI ({calc_bmi:.1f} kg/m²) from {calc_height_cm:.1f} cm and "
+                    f"{calc_weight_kg:.1f} kg to the Survey Form below."
+                )
+
     with st.form("survey_form"):
         c1, c2, c3 = st.columns(3)
         with c1:
@@ -136,8 +196,12 @@ def render_survey_mode(bundle, model_mode: str) -> None:
             )
             bmi = st.number_input(
                 "Body Mass Index (BMI)",
-                min_value=0.0, max_value=200.0, value=float(preset["BMI"]), step=0.5,
-                help="Enter BMI as a number in kg/m². If you do not know your BMI, use a trusted BMI calculator or leave this example value only for a demo."
+                min_value=0.0,
+                max_value=200.0,
+                step=0.1,
+                format="%.1f",
+                key="survey_bmi_input",
+                help="Enter BMI directly in kg/m², or calculate it from height (cm) and weight (kg) using the BMI calculator above.",
             )
             sex = st.radio(
                 "What is your sex?",

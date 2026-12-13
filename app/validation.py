@@ -297,3 +297,62 @@ def validate_clinical_input(
             cleaned["blood_glucose_level"] = float(gluc_val)
 
     return len(errors) == 0, errors, warnings, cleaned
+
+
+def calculate_bmi_from_cm_kg(
+    height_cm: Any,
+    weight_kg: Any,
+) -> tuple[bool, float | None, str | None, str | None]:
+    """Calculate BMI = weight_kg / (height_m ** 2) after validating height (cm) and weight (kg).
+
+    Returns (ok, bmi_rounded, error_message, warning_message).
+    """
+    errors: list[str] = []
+
+    h_val = _to_float(height_cm)
+    if h_val is None:
+        errors.append("Height (cm) is required.")
+    elif h_val <= 0.0:
+        errors.append("Height must be greater than 0 cm.")
+    elif h_val < 100.0:
+        errors.append(
+            f"Unrealistic height ({h_val:.1f} cm). Enter height between 100.0 and 250.0 cm "
+            "(use centimetres, e.g. 170 cm rather than 1.70 m)."
+        )
+    elif h_val > 250.0:
+        errors.append(
+            f"Unrealistic height ({h_val:.1f} cm). Enter height between 100.0 and 250.0 cm."
+        )
+
+    w_val = _to_float(weight_kg)
+    if w_val is None:
+        errors.append("Weight (kg) is required.")
+    elif w_val <= 0.0:
+        errors.append("Weight must be greater than 0 kg.")
+    elif w_val < 25.0 or w_val > 300.0:
+        errors.append(
+            f"Unrealistic weight ({w_val:.1f} kg). Enter weight between 25.0 and 300.0 kg."
+        )
+
+    if errors:
+        return False, None, " ".join(errors), None
+
+    height_m = h_val / 100.0
+    bmi_raw = w_val / (height_m ** 2)
+    bmi_rounded = round(bmi_raw, 1)
+
+    if bmi_rounded < 10.0 or bmi_rounded > 100.0:
+        return (
+            False,
+            None,
+            f"Calculated BMI ({bmi_rounded:.1f} kg/m²) falls outside the plausible Cohort A range (10.0–100.0 kg/m²). Please check height and weight.",
+            None,
+        )
+
+    warning_msg: str | None = None
+    if bmi_rounded < 12.0 or bmi_rounded > 65.0:
+        warning_msg = (
+            f"Calculated BMI {bmi_rounded:.1f} kg/m² is in an extreme range compared with most survey respondents."
+        )
+
+    return True, float(bmi_rounded), None, warning_msg
