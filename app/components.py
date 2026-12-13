@@ -495,72 +495,76 @@ def render_prediction_results(
     cfg = result["dataset_config"]
     pattern_label = _format_pattern_label(cfg, result["above_cutoff"])
 
-    # --- SECTION 1: PREDICTION RESULT (TASK 2) ---
-    _render_section_heading("Prediction Output", "1. Individual Profile Prediction Result")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Model Score", f"{result['model_score']:.4f}")
-    c2.metric("Frozen Decision Cutoff", f"{result['frozen_threshold']:.4f}")
-    c3.metric("Model Configuration", result["graph_mode"])
-    c4.metric("Dataset Mode", f"Cohort {cfg}")
+    # --- SECTION 1: PLAIN-LANGUAGE PREDICTION RESULT ---
+    _render_section_heading("Your Result", "What the model found in this profile")
 
+    outcome_title = (
+        "The profile matches the dataset's positive label pattern"
+        if result["above_cutoff"]
+        else "The profile matches the dataset's negative label pattern"
+    )
+    outcome_explanation = (
+        "The model score reached or passed the comparison point used in this research dataset."
+        if result["above_cutoff"]
+        else "The model score stayed below the comparison point used in this research dataset."
+    )
     banner_cls = "result-banner-pos" if result["above_cutoff"] else "result-banner-neg"
     badge_cls = "status-badge-pos" if result["above_cutoff"] else "status-badge-neg"
-    cmp_word = "&gt;=" if result["above_cutoff"] else "&lt;"
     safe_model_name = html.escape(str(result["model_name"]))
     st.markdown(
         f"""
         <div class="{banner_cls}">
-            <span class="{badge_cls}">Active Model: {safe_model_name}</span>
-            <div class="banner-title">{html.escape(pattern_label)}</div>
-            <div class="banner-meta">
-                Score <code>{result['model_score']:.4f}</code> {cmp_word}
-                Frozen Cutoff <code>{result['frozen_threshold']:.4f}</code>
-                (binary Class {result['predicted_class']} pattern).
-            </div>
+            <span class="{badge_cls}">Selected research model: {safe_model_name}</span>
+            <div class="banner-title">{html.escape(outcome_title)}</div>
+            <div class="banner-meta">{html.escape(outcome_explanation)}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+    st.info(
+        "**Please remember:** This is a machine-learning comparison with labels in the study dataset. "
+        "It is not a diagnosis, does not confirm whether you have diabetes, and should not be used "
+        "to make treatment decisions. A healthcare professional can assess your health using appropriate tests."
+    )
 
     if result["near_threshold"]:
         st.warning(
-            f"**Near-Cutoff Sensitivity Notice:** Your model score (`{result['model_score']:.4f}`) is within "
-            f"`0.05` of the frozen cutoff (`{result['frozen_threshold']:.4f}`). Small changes in one or two inputs "
-            "can move the prediction across the cutoff even though the underlying score changes slightly."
+            "This result is close to the model's comparison point. A small change in the entered information "
+            "could change which dataset-label pattern the model selects."
         )
 
-    with st.expander("About Binary Survey/Dataset Labels vs. Medical Diagnosis"):
-        if cfg == "A":
-            st.markdown(
-                """
-                - **Class 0 (`BELOW CUTOFF – NEGATIVE SURVEY-LABEL PATTERN`):** Corresponds to the negative binary survey label (`No diabetes`).
-                - **Class 1 (`ABOVE CUTOFF – POSITIVE SURVEY-LABEL PATTERN`):** Corresponds to the positive binary survey label.
-                - **BRFSS Target Remapping:** The original CDC BRFSS 2015 `Diabetes_012` variable used `0 = No diabetes`, `1 = Prediabetes` (`4,631` records excluded from binary modeling), and `2 = Diabetes` (remapped to binary `Class 1`).
-                - **Not a Diagnosis:** This estimates alignment with a **survey-recorded label**, not a clinical diagnosis.
-                """
-            )
-        else:
-            st.markdown(
-                """
-                - **Class 0 / Class 1:** Binary recorded labels (`0 = negative`, `1 = positive`) in the cross-sectional Kaggle clinical dataset.
-                - **Not a Diagnosis:** This estimates alignment with a **dataset-recorded label**, not a clinical diagnosis or future diabetes risk.
-                """
-            )
+    with st.sidebar.expander("How was this result calculated?", expanded=False):
+        st.markdown("**Your model's calculation**")
+        st.metric("Model score (not a personal diagnosis)", f"{result['model_score']:.4f}")
+        st.metric("Dataset comparison point", f"{result['frozen_threshold']:.4f}")
+        st.caption(
+            "The model compares its score with a fixed value chosen during research validation. "
+            "Meeting or passing that value selects the positive dataset-label pattern; a lower score "
+            "selects the negative dataset-label pattern. The score is not your probability of having diabetes."
+        )
+        st.markdown("**Model details**")
+        st.write(f"Dataset: Cohort {cfg}")
+        st.write(f"Model: {result['graph_mode']}")
+        st.write(f"Model name: {result['model_name']}")
+        st.write(f"Distance from comparison point: {result['distance_to_threshold']:+.4f}")
 
-    if branch_comparison_rows:
-        with st.expander("Dual-Branch Architecture View: Control vs. Graph-Enhanced CatBoost on This Profile"):
+    with st.expander("Advanced research details: model comparison and technical inputs"):
+        st.write(f"**Model configuration:** {result['graph_mode']}")
+        st.write(f"**Dataset mode:** Cohort {cfg}")
+        st.write(f"**Model score:** {result['model_score']:.4f}")
+        st.write(f"**Frozen decision cutoff:** {result['frozen_threshold']:.4f}")
+        if branch_comparison_rows:
             st.caption(
-                "Both pathways process the same preprocessed input independently: the Control CatBoost branch "
-                "(individual features only) and the Graph CatBoost branch (individual + 1-hop / 2-hop dev-graph summaries)."
+                "All three model pathways process the same validated profile independently. "
+                "This comparison is included for research transparency."
             )
             st.dataframe(pd.DataFrame(branch_comparison_rows), width="stretch", hide_index=True)
-
-    if result["graph_features_used"] is not None:
-        st.markdown("##### Graph-Derived Input Features Passed to Selected Graph CatBoost Model")
-        gf_df = pd.DataFrame(
-            [{"Graph Input Feature": k, "Computed Value": round(v, 6)} for k, v in result["graph_features_used"].items()]
-        )
-        st.dataframe(gf_df, width="stretch", hide_index=True)
+        if result["graph_features_used"] is not None:
+            st.markdown("**Graph-derived inputs used by the selected model**")
+            gf_df = pd.DataFrame(
+                [{"Graph Input Feature": k, "Computed Value": round(v, 6)} for k, v in result["graph_features_used"].items()]
+            )
+            st.dataframe(gf_df, width="stretch", hide_index=True)
 
     # --- SECTION 2: MODEL PERFORMANCE – HELD-OUT TEST DATA (TASK 3 & TASK 4) ---
     _render_section_heading("Benchmark Metrics", "2. MODEL PERFORMANCE – HELD-OUT TEST DATA")
