@@ -598,7 +598,7 @@ def render_prediction_results(
 
     # A redesigned diverging SHAP panel. Only presentation changes here:
     # the original signed SHAP values and model calculations remain untouched.
-    fig, ax = plt.subplots(figsize=(10.2, 5.0))
+    fig, ax = plt.subplots(figsize=(10.2, 6.2))
     fig.patch.set_facecolor("#F8FAFC")
     ax.set_facecolor("#F8FAFC")
 
@@ -614,7 +614,7 @@ def render_prediction_results(
         y_positions,
         vals,
         color=bar_colors,
-        height=0.56,
+        height=0.48,
         edgecolor="none",
         zorder=3,
     )
@@ -681,8 +681,9 @@ def render_prediction_results(
         va="bottom",
     )
     ax.invert_yaxis()
-    fig.subplots_adjust(left=0.34, right=0.96, top=0.78, bottom=0.17)
+    fig.subplots_adjust(left=0.34, right=0.96, top=0.75, bottom=0.16)
     st.pyplot(fig, width="stretch")
+    st.markdown("<div style=\"height: 18px;\"></div>", unsafe_allow_html=True)
     plt.close(fig)
 
     col_pos, col_neg = st.columns(2)
