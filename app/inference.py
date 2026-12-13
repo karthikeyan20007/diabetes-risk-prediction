@@ -114,41 +114,94 @@ FEATURE_DISPLAY_NAMES = {
 }
 
 
+class ArtifactLoadError(RuntimeError):
+    """Raised when required frozen deployment artifacts are missing or corrupted."""
+
+
 class ArtifactBundle:
     """Container holding all 9 frozen CatBoost models, imputers, metadata, and dev graph indices."""
 
+    @staticmethod
+    def _require_file(path: Path) -> Path:
+        if not path.is_file():
+            raise ArtifactLoadError(f"Missing required deployment artifact: {path.name}")
+        return path
+
     def __init__(self, artifacts_dir: Path):
         self.artifacts_dir = artifacts_dir
-        with open(artifacts_dir / "metadata.json", "r", encoding="utf-8") as fh:
-            self.metadata = json.load(fh)
+        meta_path = self._require_file(artifacts_dir / "metadata.json")
+        try:
+            with open(meta_path, "r", encoding="utf-8") as fh:
+                self.metadata = json.load(fh)
+        except Exception as exc:
+            raise ArtifactLoadError(
+                f"Failed to parse model metadata '{meta_path.name}': {type(exc).__name__}"
+            ) from exc
 
         self.models: dict[tuple[str, str], CatBoostClassifier] = {}
         self.imputers: dict[str, object] = {}
 
         for cfg in ("A", "B1", "B2"):
-            self.imputers[cfg] = joblib.load(artifacts_dir / f"imputer_{cfg}.joblib")
-            for mode_key, meta in self.metadata["models"][cfg].items():
-                cb = CatBoostClassifier()
-                cb.load_model(str(artifacts_dir / meta["model_file"]))
-                assert list(cb.feature_names_) == meta["feature_names"], (
-                    f"Feature order mismatch for {cfg}/{mode_key}"
-                )
+            imp_path = self._require_file(artifacts_dir / f"imputer_{cfg}.joblib")
+            try:
+                self.imputers[cfg] = joblib.load(imp_path)
+            except Exception as exc:
+                raise ArtifactLoadError(
+                    f"Failed to load required imputer '{imp_path.name}': {type(exc).__name__}"
+                ) from exc
+
+            try:
+                cfg_models = self.metadata["models"][cfg]
+            except Exception as exc:
+                raise ArtifactLoadError(
+                    f"Metadata entry missing for cohort configuration '{cfg}'"
+                ) from exc
+
+            for mode_key, meta in cfg_models.items():
+                model_path = self._require_file(artifacts_dir / meta["model_file"])
+                try:
+                    cb = CatBoostClassifier()
+                    cb.load_model(str(model_path))
+                except Exception as exc:
+                    raise ArtifactLoadError(
+                        f"Failed to load required model '{model_path.name}': {type(exc).__name__}"
+                    ) from exc
+                if list(cb.feature_names_) != meta["feature_names"]:
+                    raise ArtifactLoadError(
+                        f"Feature schema mismatch for model '{model_path.name}' ({cfg}/{mode_key})"
+                    )
                 self.models[(cfg, mode_key)] = cb
 
         self.graphs = {}
         for g_fam in ("A", "B"):
-            self.graphs[g_fam] = {
-                "prep": joblib.load(artifacts_dir / f"graph_prep_{g_fam}.joblib"),
-                "nn": joblib.load(artifacts_dir / f"graph_nn_{g_fam}.joblib"),
-                "ref_bmi": np.load(artifacts_dir / f"graph_ref_bmi_{g_fam}.npy"),
-                "ref_htn": np.load(artifacts_dir / f"graph_ref_htn_{g_fam}.npy"),
-                "X_ref": np.load(artifacts_dir / f"graph_X_ref_{g_fam}.npy"),
-            }
+            prep_path = self._require_file(artifacts_dir / f"graph_prep_{g_fam}.joblib")
+            nn_path = self._require_file(artifacts_dir / f"graph_nn_{g_fam}.joblib")
+            bmi_path = self._require_file(artifacts_dir / f"graph_ref_bmi_{g_fam}.npy")
+            htn_path = self._require_file(artifacts_dir / f"graph_ref_htn_{g_fam}.npy")
+            xref_path = self._require_file(artifacts_dir / f"graph_X_ref_{g_fam}.npy")
+            try:
+                self.graphs[g_fam] = {
+                    "prep": joblib.load(prep_path),
+                    "nn": joblib.load(nn_path),
+                    "ref_bmi": np.load(bmi_path),
+                    "ref_htn": np.load(htn_path),
+                    "X_ref": np.load(xref_path),
+                }
+            except Exception as exc:
+                raise ArtifactLoadError(
+                    f"Failed to load similarity graph artifacts for cohort '{g_fam}': {type(exc).__name__}"
+                ) from exc
 
         self.ref_nbrs = {}
         for g_fam, k_req in [("A", 30), ("B", 5), ("B", 30)]:
-            npz = np.load(artifacts_dir / f"graph_ref_nbrs_{g_fam}_k{k_req}.npz")
-            self.ref_nbrs[(g_fam, k_req)] = npz["ref_nbrs"]
+            npz_path = self._require_file(artifacts_dir / f"graph_ref_nbrs_{g_fam}_k{k_req}.npz")
+            try:
+                npz = np.load(npz_path)
+                self.ref_nbrs[(g_fam, k_req)] = npz["ref_nbrs"]
+            except Exception as exc:
+                raise ArtifactLoadError(
+                    f"Failed to load graph neighbor archive '{npz_path.name}': {type(exc).__name__}"
+                ) from exc
 
 
 def load_artifacts(project_root: Path = PROJECT_ROOT) -> ArtifactBundle:

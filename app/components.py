@@ -1057,6 +1057,55 @@ def render_educational_guidance(result: dict) -> None:
     )
 
 
+def _render_research_csv(csv_path: Path, eyebrow: str, title: str, description: str) -> None:
+    """Safely read and render a Phase 6 evaluation CSV table without exposing tracebacks."""
+    _render_section_heading(eyebrow, title)
+    if not csv_path.is_file():
+        st.warning(
+            f"{description} is currently unavailable because `{csv_path.name}` is missing from `outputs/tables/`."
+        )
+        return
+    try:
+        df = pd.read_csv(csv_path)
+    except Exception:
+        st.warning(
+            f"{description} could not be displayed because `{csv_path.name}` is unreadable or corrupted."
+        )
+        return
+    if df.empty or len(df.columns) == 0:
+        st.warning(
+            f"{description} could not be displayed because `{csv_path.name}` contains no valid rows."
+        )
+        return
+    st.dataframe(df, width="stretch")
+
+
+def _render_research_figure(fig_path: Path, caption: str, description: str) -> None:
+    """Safely validate and render a Phase 6 diagnostic figure without exposing tracebacks."""
+    if not fig_path.is_file():
+        st.warning(
+            f"{description} is currently unavailable because `{fig_path.name}` is missing from `outputs/figures/`."
+        )
+        return
+    try:
+        raw_bytes = fig_path.read_bytes()
+        if not raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("Invalid PNG header")
+        try:
+            import io
+            from PIL import Image
+
+            with Image.open(io.BytesIO(raw_bytes)) as img:
+                img.verify()
+        except ImportError:
+            pass
+        st.image(raw_bytes, caption=caption, width="stretch")
+    except Exception:
+        st.warning(
+            f"{description} could not be displayed because `{fig_path.name}` is unreadable or corrupted."
+        )
+
+
 def render_research_findings(project_root: Path) -> None:
     """Display verified Phase 4-6 results honestly, including null graph gain & B2 bias."""
     _render_section_heading("Empirical Evidence", "Research Findings & Statistical Evaluation (Phases 4–6)")
@@ -1081,28 +1130,32 @@ def render_research_findings(project_root: Path) -> None:
     table_dir = project_root / "outputs" / "tables"
     fig_dir = project_root / "outputs" / "figures"
 
-    final_tbl = pd.read_csv(table_dir / "phase6_final_comparison.csv")
-    boot_tbl = pd.read_csv(table_dir / "phase6_bootstrap_results.csv")
-
-    _render_section_heading("Evaluation Tables", "Master Held-Out Test Comparison (A, B1, B2)")
-    st.dataframe(final_tbl, width="stretch")
-
-    _render_section_heading("Significance Testing", "1,000-Group Paired Bootstrap 95% Confidence Intervals")
-    st.dataframe(boot_tbl, width="stretch")
+    _render_research_csv(
+        table_dir / "phase6_final_comparison.csv",
+        "Evaluation Tables",
+        "Master Held-Out Test Comparison (A, B1, B2)",
+        "The master held-out test comparison table",
+    )
+    _render_research_csv(
+        table_dir / "phase6_bootstrap_results.csv",
+        "Significance Testing",
+        "1,000-Group Paired Bootstrap 95% Confidence Intervals",
+        "The 1,000-group paired bootstrap results table",
+    )
 
     _render_section_heading("Diagnostic Figures", "Bootstrap & Calibration Visualizations")
     col_left, col_right = st.columns(2)
     with col_left:
-        st.image(
-            str(fig_dir / "phase6_bootstrap_comparison.png"),
+        _render_research_figure(
+            fig_dir / "phase6_bootstrap_comparison.png",
             caption="1,000-Group Paired Bootstrap 95% CIs for ΔAP",
-            width="stretch",
+            description="The bootstrap comparison figure",
         )
     with col_right:
-        st.image(
-            str(fig_dir / "phase6_calibration_curves.png"),
+        _render_research_figure(
+            fig_dir / "phase6_calibration_curves.png",
             caption="10-Quantile-Bin Probability Calibration on Held-Out Test",
-            width="stretch",
+            description="The calibration curves figure",
         )
 
 

@@ -23,6 +23,7 @@ from components import (
     render_research_findings,
 )
 from inference import (
+    ArtifactLoadError,
     MODEL_MODE_OPTIONS,
     load_artifacts,
     predict_all_branches,
@@ -534,7 +535,22 @@ def main() -> None:
     render_header()
     render_medical_disclaimer()
 
-    bundle = get_bundle()
+    try:
+        bundle = get_bundle()
+    except Exception as exc:
+        st.error(
+            "Required project model files could not be loaded, so this application cannot generate "
+            "predictions right now. Please ask the application administrator to restore or verify the "
+            "deployment artifacts."
+        )
+        diag_msg = (
+            str(exc)
+            if isinstance(exc, ArtifactLoadError)
+            else f"{type(exc).__name__} while loading deployment artifacts"
+        )
+        with st.expander("Administrator / developer diagnostic details", expanded=False):
+            st.caption(f"Diagnostic summary: `{diag_msg}`")
+        st.stop()
 
     st.sidebar.markdown(
         """
