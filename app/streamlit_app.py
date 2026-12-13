@@ -128,21 +128,53 @@ def render_survey_mode(bundle, model_mode: str) -> None:
         with c1:
             st.markdown('<div class="form-group-label">Demographics &amp; Cardiometabolic History</div>', unsafe_allow_html=True)
             age_band = st.selectbox(
-                "Age Band (18–24 to 80+)",
+                "What is your age group?",
                 options=[None] + list(BRFSS_AGE_OPTIONS.keys()),
                 index=list(BRFSS_AGE_OPTIONS.keys()).index(preset["Age"]) + 1,
                 format_func=lambda v: "— Select Age Band —" if v is None else BRFSS_AGE_OPTIONS[v],
+                help="Select the age range that contains your current age.",
             )
             bmi = st.number_input(
                 "Body Mass Index (BMI)",
                 min_value=0.0, max_value=200.0, value=float(preset["BMI"]), step=0.5,
                 help="Enter BMI as a number in kg/m². If you do not know your BMI, use a trusted BMI calculator or leave this example value only for a demo."
             )
-            sex = st.radio("Reported Sex", options=[0, 1], index=preset["Sex"], format_func=lambda x: "Female (0)" if x == 0 else "Male (1)", horizontal=True)
-            high_bp = st.selectbox("High Blood Pressure (HighBP)", [0, 1], index=preset["HighBP"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            high_chol = st.selectbox("High Cholesterol (HighChol)", [0, 1], index=preset["HighChol"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            chol_check = st.selectbox("Cholesterol Check in Past 5 yrs", [0, 1], index=preset["CholCheck"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            phys_act = st.selectbox("Physical Activity (Past 30 days)", [0, 1], index=preset["PhysActivity"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            sex = st.radio(
+                "What is your sex?",
+                options=[0, 1],
+                index=preset["Sex"],
+                format_func=lambda x: "Female (0)" if x == 0 else "Male (1)",
+                horizontal=True,
+                help="Select the option that matches the respondent's sex as recorded in the BRFSS survey.",
+            )
+            high_bp = st.selectbox(
+                "Have you ever been told you have high blood pressure?",
+                [0, 1],
+                index=preset["HighBP"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Answer based on whether a doctor, nurse, or other healthcare professional has told you that you have high blood pressure.",
+            )
+            high_chol = st.selectbox(
+                "Have you ever been told you have high cholesterol?",
+                [0, 1],
+                index=preset["HighChol"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Answer based on whether a doctor, nurse, or other healthcare professional has told you that your blood cholesterol is high.",
+            )
+            chol_check = st.selectbox(
+                "Have you had your cholesterol checked within the past 5 years?",
+                [0, 1],
+                index=preset["CholCheck"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Select Yes if a doctor, nurse, or clinic checked your blood cholesterol within the last 5 years.",
+            )
+            phys_act = st.selectbox(
+                "Have you done any physical activity in the past 30 days?",
+                [0, 1],
+                index=preset["PhysActivity"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Include physical activity or exercise outside of your regular job, such as walking, cycling, sports, and exercise.",
+            )
 
         with c2:
             st.markdown('<div class="form-group-label">Health Status &amp; Clinical Conditions</div>', unsafe_allow_html=True)
@@ -153,22 +185,102 @@ def render_survey_mode(bundle, model_mode: str) -> None:
                 format_func=lambda v: GENHLTH_OPTIONS[v],
                 help="Choose the description that best matches the survey response."
             )
-            ment_hlth = st.number_input("Mental Health Unwell Days (0–30)", min_value=0.0, max_value=30.0, value=float(preset["MentHlth"]), step=1.0)
-            phys_hlth = st.number_input("Physical Health Unwell Days (0–30)", min_value=0.0, max_value=30.0, value=float(preset["PhysHlth"]), step=1.0)
-            diff_walk = st.selectbox("Difficulty Walking / Stairs", [0, 1], index=preset["DiffWalk"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            stroke = st.selectbox("Ever Told Had a Stroke", [0, 1], index=preset["Stroke"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            heart = st.selectbox("Coronary Heart Disease / Attack", [0, 1], index=preset["HeartDiseaseorAttack"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            smoker = st.selectbox("Smoked 100+ Cigarettes Lifetime", [0, 1], index=preset["Smoker"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
+            ment_hlth = st.number_input(
+                "During the past 30 days, how many days was your mental health not good?",
+                min_value=0.0,
+                max_value=30.0,
+                value=float(preset["MentHlth"]),
+                step=1.0,
+                help="Enter a number from 0 to 30 days (including stress, depression, and problems with emotions).",
+            )
+            phys_hlth = st.number_input(
+                "During the past 30 days, how many days was your physical health not good?",
+                min_value=0.0,
+                max_value=30.0,
+                value=float(preset["PhysHlth"]),
+                step=1.0,
+                help="Enter a number from 0 to 30 days (including physical illness and injury).",
+            )
+            diff_walk = st.selectbox(
+                "Do you have difficulty walking or climbing stairs?",
+                [0, 1],
+                index=preset["DiffWalk"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="In the BRFSS survey, this asks whether you have serious difficulty walking or climbing stairs.",
+            )
+            stroke = st.selectbox(
+                "Have you ever been told you had a stroke?",
+                [0, 1],
+                index=preset["Stroke"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Answer based on whether a doctor, nurse, or other healthcare professional has told you that you had a stroke.",
+            )
+            heart = st.selectbox(
+                "Have you ever been told you have coronary heart disease or had a heart attack?",
+                [0, 1],
+                index=preset["HeartDiseaseorAttack"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Matches the BRFSS question for coronary heart disease (CHD) or myocardial infarction (heart attack).",
+            )
+            smoker = st.selectbox(
+                "Have you smoked at least 100 cigarettes in your entire life?",
+                [0, 1],
+                index=preset["Smoker"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="100 cigarettes is about 5 packs over your whole lifetime, matching the BRFSS ever-smoker cutoff.",
+            )
 
         with c3:
             st.markdown('<div class="form-group-label">Diet, Care Access &amp; Socioeconomic</div>', unsafe_allow_html=True)
-            fruits = st.selectbox("Consume Fruit 1+ Times/Day", [0, 1], index=preset["Fruits"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            veggies = st.selectbox("Consume Vegetables 1+ Times/Day", [0, 1], index=preset["Veggies"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            hvy_alc = st.selectbox("Heavy Alcohol Consumption", [0, 1], index=preset["HvyAlcoholConsump"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            any_hc = st.selectbox("Any Healthcare Coverage", [0, 1], index=preset["AnyHealthcare"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            no_doc = st.selectbox("Skipped Doctor Due to Cost (12 mo)", [0, 1], index=preset["NoDocbcCost"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
-            edu = st.selectbox("Education Level", list(EDUCATION_OPTIONS.keys()), index=preset["Education"] - 1, format_func=lambda v: EDUCATION_OPTIONS[v])
-            inc = st.selectbox("Household Income Scale", list(INCOME_OPTIONS.keys()), index=preset["Income"] - 1, format_func=lambda v: INCOME_OPTIONS[v])
+            fruits = st.selectbox(
+                "Do you eat fruit at least once per day?",
+                [0, 1],
+                index=preset["Fruits"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Select Yes if you usually consume fruit 1 or more times per day.",
+            )
+            veggies = st.selectbox(
+                "Do you eat vegetables at least once per day?",
+                [0, 1],
+                index=preset["Veggies"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Select Yes if you usually consume vegetables 1 or more times per day.",
+            )
+            hvy_alc = st.selectbox(
+                "Do you have heavy alcohol consumption?",
+                [0, 1],
+                index=preset["HvyAlcoholConsump"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Based on drinking behaviour during the past 30 days, CDC BRFSS 2015 defines 'Yes' as adult men having more than 14 drinks per week or adult women having more than 7 drinks per week (1 drink ≈ 12 oz beer, 5 oz wine, or 1.5 oz spirits).",
+            )
+            any_hc = st.selectbox(
+                "Do you have any kind of healthcare coverage?",
+                [0, 1],
+                index=preset["AnyHealthcare"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Includes health insurance, prepaid plans such as HMOs, or government plans such as Medicare or Medicaid.",
+            )
+            no_doc = st.selectbox(
+                "In the past 12 months, could you not see a doctor because of cost?",
+                [0, 1],
+                index=preset["NoDocbcCost"],
+                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                help="Select Yes if there was a time in the past 12 months when you needed to see a doctor but could not due to cost.",
+            )
+            edu = st.selectbox(
+                "What is the highest level of education you completed?",
+                list(EDUCATION_OPTIONS.keys()),
+                index=preset["Education"] - 1,
+                format_func=lambda v: EDUCATION_OPTIONS[v],
+                help="Choose the closest category matching your highest completed schooling or degree.",
+            )
+            inc = st.selectbox(
+                "Which annual household income range best describes your household?",
+                list(INCOME_OPTIONS.keys()),
+                index=preset["Income"] - 1,
+                format_func=lambda v: INCOME_OPTIONS[v],
+                help="Total combined annual household income before taxes, matching the BRFSS 2015 income brackets.",
+            )
 
         submitted = st.form_submit_button("Show my profile's research result", type="primary")
 
