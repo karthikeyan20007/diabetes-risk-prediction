@@ -350,25 +350,30 @@ def main() -> None:
     )
 
     st.sidebar.markdown("---")
-    st.sidebar.subheader("Model Selection")
-    model_mode = st.sidebar.radio(
-        "CatBoost Configuration",
-        options=list(MODEL_MODE_OPTIONS.keys()),
-        index=0,
-        format_func=lambda k: SIDEBAR_MODEL_LABELS[k],
-    )
-    st.sidebar.markdown(
-        f"""
-        <div class="sidebar-active-pill">
-            <strong>Active Configuration:</strong><br/>{SIDEBAR_MODEL_LABELS[model_mode]}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
     st.sidebar.caption(
-        "All 3 configurations (Control, 1-Hop, 1&2-Hop) use frozen development-fitted CatBoost models "
-        "and frozen Phase 4–5 cutoffs. Control CatBoost achieved the highest held-out Test AP across A, B1, and B2."
+        "The standard model is selected by default. You can explore research alternatives below."
     )
+    with st.sidebar.expander("Advanced Research Settings"):
+        model_mode = st.radio(
+            "Model configuration",
+            options=list(MODEL_MODE_OPTIONS.keys()),
+            index=0,
+            format_func=lambda k: {
+                "control": "Standard model — individual details only",
+                "1hop": "Graph model — adds nearby profile patterns",
+                "2hop": "Extended graph model — adds wider profile patterns",
+            }[k],
+            key="advanced_model_configuration",
+        )
+        st.caption(
+            "These options compare different research model designs. The graph versions add "
+            "similarity-based information from reference profiles. They are optional and do not "
+            "represent different medical tests or diagnoses."
+        )
+        st.caption(
+            "The standard Control model had the highest held-out Test AP across the evaluated "
+            "A, B1, and B2 cohorts. Graph features did not show a meaningful overall improvement."
+        )
 
     if page == "Survey Mode (Cohort A)":
         render_survey_mode(bundle, model_mode)
