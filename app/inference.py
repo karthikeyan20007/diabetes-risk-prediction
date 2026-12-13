@@ -63,6 +63,11 @@ from src.preprocessing import (
     COHORT_B_NOMINAL,
 )
 
+try:
+    from cohort_a_priors import OPTIONAL_SURVEY_FIELDS, build_scenario_matrix
+except ImportError:
+    from app.cohort_a_priors import OPTIONAL_SURVEY_FIELDS, build_scenario_matrix
+
 
 MODEL_MODE_OPTIONS = {
     "control": "Control CatBoost (Individual Features Only)",
@@ -251,17 +256,185 @@ def query_aggregated_neighbors(
     }
 
 
+def _heldout_metrics_dict(meta: dict) -> dict:
+    return {
+        "test_N": int(meta["test_N"]),
+        "test_pos_pct": float(meta["test_pos_pct"]),
+        "test_ap": float(meta["test_ap"]),
+        "brier_score": float(meta["brier_score"]),
+        "ece_10bin": float(meta["ece_10bin"]),
+        "recall": float(meta["recall"]),
+        "precision": float(meta["precision"]),
+        "specificity": float(meta["specificity"]),
+        "ap_gain_vs_control": float(meta["ap_gain_vs_control"]),
+        "ci_95_lower": meta["ci_95_lower"],
+        "ci_95_upper": meta["ci_95_upper"],
+        "crosses_zero": meta["crosses_zero"],
+        "total_runtime_sec": float(meta["total_runtime_sec"]),
+    }
+
+
+def _predict_cohort_a_with_scenarios(
+    cleaned_row: dict,
+    missing_fields: list[str],
+    bundle: ArtifactBundle,
+    model_mode: str,
+    include_explanations: bool = True,
+) -> dict:
+    """Evaluate Control, 1-Hop, or 2-Hop across empirical plausible scenarios (<= 64)."""
+    meta = bundle.metadata["models"]["A"][model_mode]
+    cb_model = bundle.models[("A", model_mode)]
+    imputer = bundle.imputers["A"]
+
+    scenario_rows, weights, scenario_meta = build_scenario_matrix(
+        cleaned_row=cleaned_row,
+        missing_fields=missing_fields,
+        max_scenarios=64,
+        seed=42,
+    )
+    raw_df = pd.DataFrame(scenario_rows)
+    X_base = pd.DataFrame(imputer.transform(raw_df[COHORT_A_FEATURES]), columns=COHORT_A_FEATURES)
+
+    graph_features_used = None
+    if model_mode == "control":
+        X_batch = X_base
+    else:
+        include_2hop = model_mode == "2hop"
+        g_feats_row = compute_single_row_graph_features(
+            cleaned_row=cleaned_row,
+            config_name="A",
+            k_val=int(meta["k"]),
+            include_2hop=include_2hop,
+            bundle=bundle,
+        )
+        graph_features_used = {col: float(g_feats_row[col].iloc[0]) for col in g_feats_row.columns}
+        g_feats_batch = pd.concat([g_feats_row] * len(scenario_rows), ignore_index=True)
+        X_batch = pd.concat([X_base.reset_index(drop=True), g_feats_batch.reset_index(drop=True)], axis=1)
+
+    assert list(X_batch.columns) == meta["feature_names"], (
+        f"Feature mismatch for A/{model_mode}: {list(X_batch.columns)} vs {meta['feature_names']}"
+    )
+
+    probs = cb_model.predict_proba(X_batch)[:, 1].astype(np.float64)
+    weighted_score = float(np.sum(weights * probs))
+    min_score = float(np.min(probs))
+    max_score = float(np.max(probs))
+    threshold = float(meta["frozen_threshold"])
+    cutoff_share = float(np.sum(weights[probs >= threshold]))
+
+    if min_score < threshold <= max_score:
+        inconclusive = True
+        is_robust = False
+        above_cutoff = None
+        predicted_class = None
+        classification_status = "INCONCLUSIVE / CUTOFF-SENSITIVE"
+    elif min_score >= threshold:
+        inconclusive = False
+        is_robust = True
+        above_cutoff = True
+        predicted_class = 1
+        classification_status = "ABOVE CUTOFF"
+    else:
+        inconclusive = False
+        is_robust = True
+        above_cutoff = False
+        predicted_class = 0
+        classification_status = "BELOW CUTOFF"
+
+    if include_explanations:
+        pool = Pool(X_batch, cat_features=[])
+        shap_mat = cb_model.get_feature_importance(pool, type="ShapValues")[:, :-1]
+        mean_shap = np.sum(weights[:, None] * shap_mat, axis=0)
+        min_shap = np.min(shap_mat, axis=0)
+        max_shap = np.max(shap_mat, axis=0)
+        feature_names = list(X_batch.columns)
+
+        missing_set = set(missing_fields)
+        factor_rows = []
+        for fname, sval, smin, smax in zip(feature_names, mean_shap, min_shap, max_shap):
+            is_missing = fname in missing_set
+            val = "Not sure (scenario-weighted)" if is_missing else X_batch[fname].iloc[0]
+            if is_missing and smin < 0.0 < smax:
+                direction = "Mixed across scenarios (+/-)"
+            else:
+                direction = "Pushed higher (+)" if sval > 0 else "Pushed lower (-)"
+            factor_rows.append(
+                {
+                    "feature": fname,
+                    "display_name": FEATURE_DISPLAY_NAMES.get(fname, fname),
+                    "input_value": val,
+                    "shap_log_odds": float(sval),
+                    "shap_min": float(smin),
+                    "shap_max": float(smax),
+                    "is_missing_field": is_missing,
+                    "direction": direction,
+                }
+            )
+        factor_rows.sort(key=lambda item: abs(item["shap_log_odds"]), reverse=True)
+
+        neighbor_summary = query_aggregated_neighbors(cleaned_row, "A", bundle)
+        neighbor_summary["missing_optional_fields"] = list(missing_fields)
+    else:
+        factor_rows = []
+        neighbor_summary = None
+
+    return {
+        "dataset_config": "A",
+        "model_key": model_mode,
+        "graph_mode": meta["graph_mode"],
+        "model_name": meta["model_name"],
+        "k": int(meta["k"]),
+        "n_features": int(meta["n_features"]),
+        "has_missing": True,
+        "missing_fields": list(missing_fields),
+        "predicted_class": predicted_class,
+        "above_cutoff": above_cutoff,
+        "inconclusive": inconclusive,
+        "is_robust": is_robust,
+        "classification_status": classification_status,
+        "model_score": weighted_score,
+        "weighted_score": weighted_score,
+        "min_score": min_score,
+        "max_score": max_score,
+        "cutoff_crossing_share": cutoff_share,
+        "frozen_threshold": threshold,
+        "distance_to_threshold": weighted_score - threshold,
+        "near_threshold": bool(inconclusive or abs(weighted_score - threshold) <= 0.05),
+        "scenario_summary": scenario_meta,
+        "heldout_metrics": _heldout_metrics_dict(meta),
+        "top_factors": factor_rows[:5],
+        "all_shap_factors": factor_rows,
+        "graph_features_used": graph_features_used,
+        "neighbor_summary": neighbor_summary,
+    }
+
+
 def predict_profile(
     cleaned_row: dict,
     config_name: str,
     bundle: ArtifactBundle,
     model_mode: str = "control",
+    include_explanations: bool = True,
 ) -> dict:
     """Run aligned prediction, exact model-specific TreeSHAP, and contextual neighbor lookup."""
     if config_name not in ("A", "B1", "B2"):
         raise ValueError(f"Unsupported config_name: {config_name!r}")
     if model_mode not in ("control", "1hop", "2hop"):
         raise ValueError(f"Unsupported model_mode: {model_mode!r}")
+
+    if config_name == "A":
+        missing_fields = [
+            col for col in COHORT_A_FEATURES
+            if col in OPTIONAL_SURVEY_FIELDS and cleaned_row.get(col) is None
+        ]
+        if missing_fields:
+            return _predict_cohort_a_with_scenarios(
+                cleaned_row=cleaned_row,
+                missing_fields=missing_fields,
+                bundle=bundle,
+                model_mode=model_mode,
+                include_explanations=include_explanations,
+            )
 
     meta = bundle.metadata["models"][config_name][model_mode]
     cb_model = bundle.models[(config_name, model_mode)]
@@ -288,31 +461,35 @@ def predict_profile(
         f"Feature mismatch for {config_name}/{model_mode}: {list(X_row.columns)} vs {meta['feature_names']}"
     )
 
-    pool = Pool(X_row, cat_features=cat_cols)
     score = float(cb_model.predict_proba(X_row)[0, 1])
     threshold = float(meta["frozen_threshold"])
     above_cutoff = bool(score >= threshold)
     predicted_class = int(above_cutoff)
 
-    # Exact TreeSHAP values computed strictly on the active selected model.
-    shap_vals = cb_model.get_feature_importance(pool, type="ShapValues")[0, :-1]
-    feature_names = list(X_row.columns)
+    if include_explanations:
+        pool = Pool(X_row, cat_features=cat_cols)
+        # Exact TreeSHAP values computed strictly on the active selected model.
+        shap_vals = cb_model.get_feature_importance(pool, type="ShapValues")[0, :-1]
+        feature_names = list(X_row.columns)
 
-    factor_rows = []
-    for fname, sval in zip(feature_names, shap_vals):
-        val = X_row[fname].iloc[0]
-        factor_rows.append(
-            {
-                "feature": fname,
-                "display_name": FEATURE_DISPLAY_NAMES.get(fname, fname),
-                "input_value": val,
-                "shap_log_odds": float(sval),
-                "direction": "Pushed higher (+)" if sval > 0 else "Pushed lower (-)",
-            }
-        )
-    factor_rows.sort(key=lambda item: abs(item["shap_log_odds"]), reverse=True)
+        factor_rows = []
+        for fname, sval in zip(feature_names, shap_vals):
+            val = X_row[fname].iloc[0]
+            factor_rows.append(
+                {
+                    "feature": fname,
+                    "display_name": FEATURE_DISPLAY_NAMES.get(fname, fname),
+                    "input_value": val,
+                    "shap_log_odds": float(sval),
+                    "direction": "Pushed higher (+)" if sval > 0 else "Pushed lower (-)",
+                }
+            )
+        factor_rows.sort(key=lambda item: abs(item["shap_log_odds"]), reverse=True)
 
-    neighbor_summary = query_aggregated_neighbors(cleaned_row, config_name, bundle)
+        neighbor_summary = query_aggregated_neighbors(cleaned_row, config_name, bundle)
+    else:
+        factor_rows = []
+        neighbor_summary = None
 
     return {
         "dataset_config": config_name,
@@ -321,27 +498,23 @@ def predict_profile(
         "model_name": meta["model_name"],
         "k": int(meta["k"]),
         "n_features": int(meta["n_features"]),
+        "has_missing": False,
+        "missing_fields": [],
         "predicted_class": predicted_class,
         "above_cutoff": above_cutoff,
+        "inconclusive": False,
+        "is_robust": True,
+        "classification_status": "ABOVE CUTOFF" if above_cutoff else "BELOW CUTOFF",
         "model_score": score,
+        "weighted_score": score,
+        "min_score": score,
+        "max_score": score,
+        "cutoff_crossing_share": 1.0 if above_cutoff else 0.0,
         "frozen_threshold": threshold,
         "distance_to_threshold": score - threshold,
         "near_threshold": abs(score - threshold) <= 0.05,
-        "heldout_metrics": {
-            "test_N": int(meta["test_N"]),
-            "test_pos_pct": float(meta["test_pos_pct"]),
-            "test_ap": float(meta["test_ap"]),
-            "brier_score": float(meta["brier_score"]),
-            "ece_10bin": float(meta["ece_10bin"]),
-            "recall": float(meta["recall"]),
-            "precision": float(meta["precision"]),
-            "specificity": float(meta["specificity"]),
-            "ap_gain_vs_control": float(meta["ap_gain_vs_control"]),
-            "ci_95_lower": meta["ci_95_lower"],
-            "ci_95_upper": meta["ci_95_upper"],
-            "crosses_zero": meta["crosses_zero"],
-            "total_runtime_sec": float(meta["total_runtime_sec"]),
-        },
+        "scenario_summary": None,
+        "heldout_metrics": _heldout_metrics_dict(meta),
         "top_factors": factor_rows[:5],
         "all_shap_factors": factor_rows,
         "graph_features_used": graph_features_used,
@@ -357,17 +530,45 @@ def predict_all_branches(
     """Evaluate Control, 1-Hop, and 1&2-Hop branches on the same profile for comparison."""
     rows = []
     for mode_key in ("control", "1hop", "2hop"):
-        res = predict_profile(cleaned_row, config_name, bundle, model_mode=mode_key)
-        rows.append(
-            {
-                "model_key": mode_key,
-                "Model": res["graph_mode"],
-                "Graph k": str(res["k"]) if res["k"] > 0 else "—",
-                "Features": res["n_features"],
-                "Model Score": round(res["model_score"], 4),
-                "Frozen Cutoff": round(res["frozen_threshold"], 4),
-                "Pattern": "ABOVE CUTOFF" if res["above_cutoff"] else "BELOW CUTOFF",
-                "Held-Out Test AP": round(res["heldout_metrics"]["test_ap"], 4),
-            }
+        res = predict_profile(
+            cleaned_row,
+            config_name,
+            bundle,
+            model_mode=mode_key,
+            include_explanations=False,
         )
+        if res["has_missing"]:
+            is_exact = res["scenario_summary"]["sampling_method"] == "exact_cartesian"
+            if res["inconclusive"]:
+                pattern_str = "INCONCLUSIVE / CUTOFF-SENSITIVE"
+            elif is_exact:
+                pattern_str = f"{res['classification_status']} (ROBUST — ALL COMBINATIONS)"
+            else:
+                pattern_str = f"{res['classification_status']} (CONSISTENT IN 64 SAMPLED)"
+            rows.append(
+                {
+                    "model_key": mode_key,
+                    "Model": res["graph_mode"],
+                    "Graph k": str(res["k"]) if res["k"] > 0 else "—",
+                    "Features": res["n_features"],
+                    "Weighted Score": round(res["weighted_score"], 4),
+                    "Score Range": f"{res['min_score']:.4f}–{res['max_score']:.4f}",
+                    "Frozen Cutoff": round(res["frozen_threshold"], 4),
+                    "Pattern": pattern_str,
+                    "Held-Out Test AP": round(res["heldout_metrics"]["test_ap"], 4),
+                }
+            )
+        else:
+            rows.append(
+                {
+                    "model_key": mode_key,
+                    "Model": res["graph_mode"],
+                    "Graph k": str(res["k"]) if res["k"] > 0 else "—",
+                    "Features": res["n_features"],
+                    "Model Score": round(res["model_score"], 4),
+                    "Frozen Cutoff": round(res["frozen_threshold"], 4),
+                    "Pattern": "ABOVE CUTOFF" if res["above_cutoff"] else "BELOW CUTOFF",
+                    "Held-Out Test AP": round(res["heldout_metrics"]["test_ap"], 4),
+                }
+            )
     return rows

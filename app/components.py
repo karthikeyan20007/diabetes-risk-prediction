@@ -301,7 +301,17 @@ def inject_custom_css() -> None:
             margin: 0.8rem 0 1rem 0;
             box-shadow: 0 2px 10px rgba(5, 150, 105, 0.06);
         }
-        .status-badge-pos, .status-badge-neg {
+        .result-banner-inc {
+            background-color: #FFFBEB;
+            border: 1px solid #FDE68A;
+            border-left: 6px solid #D97706;
+            padding: 1.1rem 1.3rem;
+            border-radius: 12px;
+            color: #78350F;
+            margin: 0.8rem 0 1rem 0;
+            box-shadow: 0 2px 10px rgba(217, 119, 6, 0.08);
+        }
+        .status-badge-pos, .status-badge-neg, .status-badge-inc {
             display: inline-block;
             font-size: 0.74rem;
             font-weight: 700;
@@ -320,6 +330,11 @@ def inject_custom_css() -> None:
             background-color: #D1FAE5;
             color: #065F46;
             border: 1px solid #6EE7B7;
+        }
+        .status-badge-inc {
+            background-color: #FEF3C7;
+            color: #92400E;
+            border: 1px solid #FCD34D;
         }
         .banner-title {
             font-size: 1.18rem;
@@ -493,23 +508,77 @@ def render_prediction_results(
         st.warning(w)
 
     cfg = result["dataset_config"]
-    pattern_label = _format_pattern_label(cfg, result["above_cutoff"])
+    has_missing = bool(result.get("has_missing", False))
 
     # --- SECTION 1: PLAIN-LANGUAGE PREDICTION RESULT ---
     _render_section_heading("Your Result", "What the model found in this profile")
 
-    outcome_title = (
-        "The profile matches the dataset's positive label pattern"
-        if result["above_cutoff"]
-        else "The profile matches the dataset's negative label pattern"
-    )
-    outcome_explanation = (
-        "The model score reached or passed the comparison point used in this research dataset."
-        if result["above_cutoff"]
-        else "The model score stayed below the comparison point used in this research dataset."
-    )
-    banner_cls = "result-banner-pos" if result["above_cutoff"] else "result-banner-neg"
-    badge_cls = "status-badge-pos" if result["above_cutoff"] else "status-badge-neg"
+    if has_missing:
+        scen = result["scenario_summary"]
+        is_exact = scen["sampling_method"] == "exact_cartesian"
+        n_eval = scen["n_scenarios_evaluated"]
+        n_total = scen["total_possible_combinations"]
+        if result["inconclusive"]:
+            outcome_title = "INCONCLUSIVE / CUTOFF-SENSITIVE"
+            if is_exact:
+                outcome_explanation = (
+                    f"All {n_eval} possible combinations for your 'Not sure' answer(s) were evaluated "
+                    f"(exact Cartesian evaluation). The model score ranged from {result['min_score']:.4f} to "
+                    f"{result['max_score']:.4f}, crossing the comparison point ({result['frozen_threshold']:.4f}). "
+                    "No positive or negative classification is forced."
+                )
+            else:
+                outcome_explanation = (
+                    f"Only {n_eval} sampled scenarios (seed={scen['seed']}) were evaluated out of {n_total:,} "
+                    f"total possible combinations. Across those {n_eval} sampled scenarios, scores ranged from "
+                    f"{result['min_score']:.4f} to {result['max_score']:.4f}, crossing the comparison point "
+                    f"({result['frozen_threshold']:.4f}). Minimum and maximum scores reflect the sampled scenarios, "
+                    "not every mathematically possible combination."
+                )
+            banner_cls = "result-banner-inc"
+            badge_cls = "status-badge-inc"
+        else:
+            if is_exact:
+                outcome_title = (
+                    "The profile matches the dataset's positive label pattern (Robust across all possible combinations)"
+                    if result["above_cutoff"]
+                    else "The profile matches the dataset's negative label pattern (Robust across all possible combinations)"
+                )
+                side_desc = "at or above" if result["above_cutoff"] else "below"
+                outcome_explanation = (
+                    f"Robust across all possible combinations: all {n_eval} possible combinations were evaluated "
+                    f"and every score stayed {side_desc} the comparison point ({result['frozen_threshold']:.4f}), "
+                    f"ranging from {result['min_score']:.4f} to {result['max_score']:.4f}."
+                )
+            else:
+                label_side = "positive" if result["above_cutoff"] else "negative"
+                outcome_title = (
+                    f"Profile aligns with the dataset's {label_side} label pattern — "
+                    f"Consistent across the {n_eval} sampled scenarios (not exhaustive across all possible combinations)"
+                )
+                outcome_explanation = (
+                    f"Consistent across the {n_eval} sampled scenarios (not exhaustive across all possible combinations). "
+                    f"Only {n_eval} scenarios (seed={scen['seed']}) were evaluated out of {n_total:,} total possible "
+                    f"combinations; minimum ({result['min_score']:.4f}) and maximum ({result['max_score']:.4f}) scores "
+                    f"reflect the sampled scenarios, not every mathematically possible combination "
+                    f"(comparison point: {result['frozen_threshold']:.4f})."
+                )
+            banner_cls = "result-banner-pos" if result["above_cutoff"] else "result-banner-neg"
+            badge_cls = "status-badge-pos" if result["above_cutoff"] else "status-badge-neg"
+    else:
+        outcome_title = (
+            "The profile matches the dataset's positive label pattern"
+            if result["above_cutoff"]
+            else "The profile matches the dataset's negative label pattern"
+        )
+        outcome_explanation = (
+            "The model score reached or passed the comparison point used in this research dataset."
+            if result["above_cutoff"]
+            else "The model score stayed below the comparison point used in this research dataset."
+        )
+        banner_cls = "result-banner-pos" if result["above_cutoff"] else "result-banner-neg"
+        badge_cls = "status-badge-pos" if result["above_cutoff"] else "status-badge-neg"
+
     safe_model_name = html.escape(str(result["model_name"]))
     st.markdown(
         f"""
@@ -521,13 +590,38 @@ def render_prediction_results(
         """,
         unsafe_allow_html=True,
     )
+
+    if has_missing:
+        scen = result["scenario_summary"]
+        is_exact = scen["sampling_method"] == "exact_cartesian"
+        n_eval = scen["n_scenarios_evaluated"]
+        n_total = scen["total_possible_combinations"]
+        u1, u2, u3, u4 = st.columns(4)
+        u1.metric("Weighted Score", f"{result['weighted_score']:.4f}")
+        u2.metric("Minimum Score", f"{result['min_score']:.4f}")
+        u3.metric("Maximum Score", f"{result['max_score']:.4f}")
+        u4.metric("Evaluated Scenarios", f"{n_eval} / {n_total:,}")
+        coverage_note = (
+            f"All {n_eval} possible combinations were evaluated (exact Cartesian)."
+            if is_exact
+            else (
+                f"Only {n_eval} scenarios (seed={scen['seed']}) were evaluated out of {n_total:,} total possible "
+                "combinations; minimum and maximum scores reflect the sampled scenarios, not every mathematically possible combination."
+            )
+        )
+        st.caption(
+            f"**Scenario Evaluation Scope:** {coverage_note} "
+            f"Weights use empirical Cohort A development-data distributions from **{scen['stratum_description']}**. "
+            f"{scen['independence_note']}"
+        )
+
     st.info(
         "**Please remember:** This is a machine-learning comparison with labels in the study dataset. "
         "It is not a diagnosis, does not confirm whether you have diabetes, and should not be used "
         "to make treatment decisions. A healthcare professional can assess your health using appropriate tests."
     )
 
-    if result["near_threshold"]:
+    if result["near_threshold"] and not result.get("inconclusive", False):
         st.warning(
             "This result is close to the model's comparison point. A small change in the entered information "
             "could change which dataset-label pattern the model selects."
@@ -535,7 +629,11 @@ def render_prediction_results(
 
     with st.sidebar.expander("How was this result calculated?", expanded=False):
         st.markdown("**Your model's calculation**")
-        st.metric("Model score (not a personal diagnosis)", f"{result['model_score']:.4f}")
+        if has_missing:
+            st.metric("Weighted score (scenario average)", f"{result['weighted_score']:.4f}")
+            st.metric("Scenario score range", f"{result['min_score']:.4f} – {result['max_score']:.4f}")
+        else:
+            st.metric("Model score (not a personal diagnosis)", f"{result['model_score']:.4f}")
         st.metric("Dataset comparison point", f"{result['frozen_threshold']:.4f}")
         st.caption(
             "The model compares its score with a fixed value chosen during research validation. "
@@ -551,7 +649,18 @@ def render_prediction_results(
     with st.expander("Advanced research details: model comparison and technical inputs"):
         st.write(f"**Model configuration:** {result['graph_mode']}")
         st.write(f"**Dataset mode:** Cohort {cfg}")
-        st.write(f"**Model score:** {result['model_score']:.4f}")
+        if has_missing:
+            scen = result["scenario_summary"]
+            st.write(f"**Weighted scenario score:** {result['weighted_score']:.4f}")
+            st.write(f"**Score range (min – max):** {result['min_score']:.4f} – {result['max_score']:.4f}")
+            scope_lbl = (
+                f"All {scen['n_scenarios_evaluated']} possible combinations (exact Cartesian)"
+                if scen["sampling_method"] == "exact_cartesian"
+                else f"{scen['n_scenarios_evaluated']} sampled out of {scen['total_possible_combinations']:,} possible combinations (seed={scen['seed']})"
+            )
+            st.write(f"**Evaluated scenarios:** {scope_lbl}")
+        else:
+            st.write(f"**Model score:** {result['model_score']:.4f}")
         st.write(f"**Frozen decision cutoff:** {result['frozen_threshold']:.4f}")
         if branch_comparison_rows:
             st.caption(
@@ -585,11 +694,20 @@ def render_prediction_results(
 
     # --- SECTION 3: SHAP EXPLANATION (TASK 6) ---
     _render_section_heading("What Influenced the Result?", "3. Details That Moved the Model Score")
-    st.caption(
-        f"These are the five strongest influences calculated by the selected **`{result['model_name']}`** model. "
-        "Bars to the right pushed the model score higher; bars to the left pushed it lower. "
-        "These are statistical model influences, not proof that a factor caused diabetes."
-    )
+    if has_missing:
+        n_scen = result["scenario_summary"]["n_scenarios_evaluated"]
+        st.caption(
+            f"Scenario-weighted mean influences calculated across `{n_scen}` evaluated plausible answers from "
+            f"**`{result['model_name']}`**. Fields marked `Not sure (scenario-weighted)` reflect averages over "
+            "empirical scenarios rather than a single entered answer; bars to the right raised the average log-odds "
+            "and bars to the left lowered it."
+        )
+    else:
+        st.caption(
+            f"These are the five strongest influences calculated by the selected **`{result['model_name']}`** model. "
+            "Bars to the right pushed the model score higher; bars to the left pushed it lower. "
+            "These are statistical model influences, not proof that a factor caused diabetes."
+        )
 
     factors_df = pd.DataFrame(result["top_factors"])
     pos_df = factors_df[factors_df["shap_log_odds"] > 0].sort_values("shap_log_odds", ascending=True)
@@ -672,9 +790,14 @@ def render_prediction_results(
         color="#102A43",
         pad=27,
     )
+    shap_subtitle = (
+        f"Top 5 mean influences across {result['scenario_summary']['n_scenarios_evaluated']} scenarios"
+        if has_missing
+        else "Top 5 influences"
+    )
     ax.text(
         0.0, 1.055,
-        f"Top 5 influences  ·  {result['graph_mode']}  ·  Cohort {cfg}",
+        f"{shap_subtitle}  ·  {result['graph_mode']}  ·  Cohort {cfg}",
         transform=ax.transAxes,
         fontsize=9,
         color="#64748B",
@@ -702,18 +825,33 @@ def render_prediction_results(
                 st.write(f"- **{r['display_name']}** (`{r['input_value']}`): `{r['shap_log_odds']:+.4f}`")
 
     with st.expander("Technical Details: Exact Signed Log-Odds SHAP Values (All Features)"):
-        all_shap_df = pd.DataFrame(result["all_shap_factors"])[
-            ["display_name", "feature", "input_value", "shap_log_odds", "direction"]
-        ].rename(
-            columns={
-                "display_name": "Feature",
-                "feature": "Column",
-                "input_value": "Model Input Value",
-                "shap_log_odds": "SHAP (Log-Odds)",
-                "direction": "Effect",
-            }
-        )
-        all_shap_df["Model Input Value"] = all_shap_df["Model Input Value"].astype(str)
+        if has_missing:
+            shap_cols = ["display_name", "feature", "input_value", "shap_log_odds", "shap_min", "shap_max", "direction"]
+            all_shap_df = pd.DataFrame(result["all_shap_factors"])[shap_cols].rename(
+                columns={
+                    "display_name": "Feature",
+                    "feature": "Column",
+                    "input_value": "Profile Input",
+                    "shap_log_odds": "Mean SHAP (Log-Odds)",
+                    "shap_min": "Min SHAP",
+                    "shap_max": "Max SHAP",
+                    "direction": "Effect",
+                }
+            )
+            all_shap_df["Profile Input"] = all_shap_df["Profile Input"].astype(str)
+        else:
+            all_shap_df = pd.DataFrame(result["all_shap_factors"])[
+                ["display_name", "feature", "input_value", "shap_log_odds", "direction"]
+            ].rename(
+                columns={
+                    "display_name": "Feature",
+                    "feature": "Column",
+                    "input_value": "Model Input Value",
+                    "shap_log_odds": "SHAP (Log-Odds)",
+                    "direction": "Effect",
+                }
+            )
+            all_shap_df["Model Input Value"] = all_shap_df["Model Input Value"].astype(str)
         st.dataframe(all_shap_df, width="stretch", hide_index=True)
 
     # --- SECTION 4: SIMILAR PROFILE PANEL (TASK 5) ---
@@ -767,12 +905,20 @@ def render_prediction_results(
         st.write("A smaller average distance means the selected reference records are closer to the entered profile across the matching fields.")
         st.caption(f"Matching fields: {', '.join(nb['matching_fields'])}. Average scaled distance: {dist_str}.")
 
+    missing_ctx_note = (
+        f"<br/><strong>Scenario Uncertainty Context:</strong> Optional fields marked 'Not sure' "
+        f"(<code>{html.escape(', '.join(result['missing_fields']))}</code>) are not shown as user-entered values "
+        "and were aggregated across empirical scenarios; neighbor matching uses only the 5 observed graph fields."
+        if has_missing
+        else ""
+    )
+
     st.markdown(
         f"""
         <div class="neighbor-box">
             These are aggregate summaries from the 15 closest reference profiles in the research dataset.
             They are shown for context only and do not change your model result or indicate a diagnosis.<br/>
-            {model_effect_note}{zero_dist_note} Individual development records are never exposed.
+            {model_effect_note}{zero_dist_note}{missing_ctx_note} Individual development records are never exposed.
             The technical matching method and fields are available in the details below.
         </div>
         """,

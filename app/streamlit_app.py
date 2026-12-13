@@ -163,10 +163,10 @@ def render_survey_mode(bundle, model_mode: str) -> None:
             )
             chol_check = st.selectbox(
                 "Have you had your cholesterol checked within the past 5 years?",
-                [0, 1],
+                [0, 1, "Not sure"],
                 index=preset["CholCheck"],
-                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
-                help="Select Yes if a doctor, nurse, or clinic checked your blood cholesterol within the last 5 years.",
+                format_func=lambda x: "Not sure" if x == "Not sure" else ("No (0)" if x == 0 else "Yes (1)"),
+                help="Select Yes if a doctor, nurse, or clinic checked your blood cholesterol within the last 5 years, or Not sure if you cannot recall.",
             )
             phys_act = st.selectbox(
                 "Have you done any physical activity in the past 30 days?",
@@ -193,6 +193,7 @@ def render_survey_mode(bundle, model_mode: str) -> None:
                 step=1.0,
                 help="Enter a number from 0 to 30 days (including stress, depression, and problems with emotions).",
             )
+            ment_hlth_unsure = st.checkbox("Not sure (mental health days)", value=False)
             phys_hlth = st.number_input(
                 "During the past 30 days, how many days was your physical health not good?",
                 min_value=0.0,
@@ -201,6 +202,7 @@ def render_survey_mode(bundle, model_mode: str) -> None:
                 step=1.0,
                 help="Enter a number from 0 to 30 days (including physical illness and injury).",
             )
+            phys_hlth_unsure = st.checkbox("Not sure (physical health days)", value=False)
             diff_walk = st.selectbox(
                 "Do you have difficulty walking or climbing stairs?",
                 [0, 1],
@@ -224,9 +226,9 @@ def render_survey_mode(bundle, model_mode: str) -> None:
             )
             smoker = st.selectbox(
                 "Have you smoked at least 100 cigarettes in your entire life?",
-                [0, 1],
+                [0, 1, "Not sure"],
                 index=preset["Smoker"],
-                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                format_func=lambda x: "Not sure" if x == "Not sure" else ("No (0)" if x == 0 else "Yes (1)"),
                 help="100 cigarettes is about 5 packs over your whole lifetime, matching the BRFSS ever-smoker cutoff.",
             )
 
@@ -234,51 +236,51 @@ def render_survey_mode(bundle, model_mode: str) -> None:
             st.markdown('<div class="form-group-label">Diet, Care Access &amp; Socioeconomic</div>', unsafe_allow_html=True)
             fruits = st.selectbox(
                 "Do you eat fruit at least once per day?",
-                [0, 1],
+                [0, 1, "Not sure"],
                 index=preset["Fruits"],
-                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                format_func=lambda x: "Not sure" if x == "Not sure" else ("No (0)" if x == 0 else "Yes (1)"),
                 help="Select Yes if you usually consume fruit 1 or more times per day.",
             )
             veggies = st.selectbox(
                 "Do you eat vegetables at least once per day?",
-                [0, 1],
+                [0, 1, "Not sure"],
                 index=preset["Veggies"],
-                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                format_func=lambda x: "Not sure" if x == "Not sure" else ("No (0)" if x == 0 else "Yes (1)"),
                 help="Select Yes if you usually consume vegetables 1 or more times per day.",
             )
             hvy_alc = st.selectbox(
                 "Do you have heavy alcohol consumption?",
-                [0, 1],
+                [0, 1, "Not sure"],
                 index=preset["HvyAlcoholConsump"],
-                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                format_func=lambda x: "Not sure" if x == "Not sure" else ("No (0)" if x == 0 else "Yes (1)"),
                 help="Based on drinking behaviour during the past 30 days, CDC BRFSS 2015 defines 'Yes' as adult men having more than 14 drinks per week or adult women having more than 7 drinks per week (1 drink ≈ 12 oz beer, 5 oz wine, or 1.5 oz spirits).",
             )
             any_hc = st.selectbox(
                 "Do you have any kind of healthcare coverage?",
-                [0, 1],
+                [0, 1, "Not sure"],
                 index=preset["AnyHealthcare"],
-                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                format_func=lambda x: "Not sure" if x == "Not sure" else ("No (0)" if x == 0 else "Yes (1)"),
                 help="Includes health insurance, prepaid plans such as HMOs, or government plans such as Medicare or Medicaid.",
             )
             no_doc = st.selectbox(
                 "In the past 12 months, could you not see a doctor because of cost?",
-                [0, 1],
+                [0, 1, "Not sure"],
                 index=preset["NoDocbcCost"],
-                format_func=lambda x: "No (0)" if x == 0 else "Yes (1)",
+                format_func=lambda x: "Not sure" if x == "Not sure" else ("No (0)" if x == 0 else "Yes (1)"),
                 help="Select Yes if there was a time in the past 12 months when you needed to see a doctor but could not due to cost.",
             )
             edu = st.selectbox(
                 "What is the highest level of education you completed?",
-                list(EDUCATION_OPTIONS.keys()),
+                list(EDUCATION_OPTIONS.keys()) + ["Not sure"],
                 index=preset["Education"] - 1,
-                format_func=lambda v: EDUCATION_OPTIONS[v],
+                format_func=lambda v: "Not sure" if v == "Not sure" else EDUCATION_OPTIONS[v],
                 help="Choose the closest category matching your highest completed schooling or degree.",
             )
             inc = st.selectbox(
                 "Which annual household income range best describes your household?",
-                list(INCOME_OPTIONS.keys()),
+                list(INCOME_OPTIONS.keys()) + ["Not sure"],
                 index=preset["Income"] - 1,
-                format_func=lambda v: INCOME_OPTIONS[v],
+                format_func=lambda v: "Not sure" if v == "Not sure" else INCOME_OPTIONS[v],
                 help="Total combined annual household income before taxes, matching the BRFSS 2015 income brackets.",
             )
 
@@ -291,7 +293,9 @@ def render_survey_mode(bundle, model_mode: str) -> None:
             "HeartDiseaseorAttack": heart, "PhysActivity": phys_act,
             "Fruits": fruits, "Veggies": veggies, "HvyAlcoholConsump": hvy_alc,
             "AnyHealthcare": any_hc, "NoDocbcCost": no_doc, "GenHlth": gen_hlth,
-            "MentHlth": ment_hlth, "PhysHlth": phys_hlth, "DiffWalk": diff_walk,
+            "MentHlth": None if ment_hlth_unsure else ment_hlth,
+            "PhysHlth": None if phys_hlth_unsure else phys_hlth,
+            "DiffWalk": diff_walk,
             "Sex": sex, "Age": age_band, "Education": edu, "Income": inc,
         }
         ok, errors, warnings, cleaned = validate_survey_input(raw_input)

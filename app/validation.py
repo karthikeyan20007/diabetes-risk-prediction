@@ -69,12 +69,35 @@ SURVEY_BINARY_FIELDS = [
 ]
 
 
+SURVEY_OPTIONAL_FIELDS = {
+    "CholCheck",
+    "Smoker",
+    "Fruits",
+    "Veggies",
+    "HvyAlcoholConsump",
+    "AnyHealthcare",
+    "NoDocbcCost",
+    "MentHlth",
+    "PhysHlth",
+    "Education",
+    "Income",
+}
+
+
 def _is_missing(val: Any) -> bool:
     if val is None:
         return True
     if isinstance(val, str) and val.strip() == "":
         return True
     if isinstance(val, float) and math.isnan(val):
+        return True
+    return False
+
+
+def _is_unsure_or_missing(val: Any) -> bool:
+    if _is_missing(val):
+        return True
+    if isinstance(val, str) and val.strip().lower() in {"not sure", "unsure", "unknown"}:
         return True
     return False
 
@@ -115,36 +138,61 @@ def validate_survey_input(raw: dict[str, Any]) -> tuple[bool, list[str], list[st
             warnings.append(f"BMI {bmi_val:.1f} is in an extreme range compared with most survey respondents.")
         cleaned["BMI"] = float(bmi_val)
 
-    # Ordinal scales
+    missing_optional: list[str] = []
+
+    # Ordinal scales (GenHlth required; Education & Income optional)
     for field, lo, hi, label in [
         ("GenHlth", 1, 5, "General Health (1–5)"),
         ("Education", 1, 6, "Education Level (1–6)"),
         ("Income", 1, 8, "Income Scale (1–8)"),
     ]:
-        val = _to_float(raw.get(field))
+        raw_val = raw.get(field)
+        if field in SURVEY_OPTIONAL_FIELDS and _is_unsure_or_missing(raw_val):
+            cleaned[field] = None
+            missing_optional.append(field)
+            continue
+        val = _to_float(raw_val)
         if val is None or val < lo or val > hi or int(val) != val:
             errors.append(f"{label} must be an integer between {lo} and {hi}.")
         else:
             cleaned[field] = float(int(val))
 
-    # Health days (0-30)
+    # Health days (0-30, optional)
     for field, label in [
         ("MentHlth", "Mental Health Unwell Days"),
         ("PhysHlth", "Physical Health Unwell Days"),
     ]:
-        val = _to_float(raw.get(field))
+        raw_val = raw.get(field)
+        if field in SURVEY_OPTIONAL_FIELDS and _is_unsure_or_missing(raw_val):
+            cleaned[field] = None
+            missing_optional.append(field)
+            continue
+        val = _to_float(raw_val)
         if val is None or val < 0 or val > 30:
             errors.append(f"{label} must be between 0 and 30 days.")
         else:
             cleaned[field] = float(val)
 
-    # Binary 0/1 flags
+    # Binary 0/1 flags (subset optional)
     for field in SURVEY_BINARY_FIELDS:
-        val = _to_float(raw.get(field))
+        raw_val = raw.get(field)
+        if field in SURVEY_OPTIONAL_FIELDS and _is_unsure_or_missing(raw_val):
+            cleaned[field] = None
+            missing_optional.append(field)
+            continue
+        val = _to_float(raw_val)
         if val is None or val not in (0.0, 1.0):
             errors.append(f"Field '{field}' must be 0 (No/Female) or 1 (Yes/Male).")
         else:
             cleaned[field] = float(int(val))
+
+    if missing_optional:
+        warnings.append(
+            f"Some optional answers ({len(missing_optional)} field(s): {', '.join(missing_optional)}) "
+            "were marked 'Not sure'. Instead of substituting single training medians, the dashboard evaluated "
+            "plausible answers weighted by Cohort A development-data distributions (conditioned on age group, "
+            "sex, and general health) and reports the aggregated weighted score, min–max range, and cutoff uncertainty."
+        )
 
     return len(errors) == 0, errors, warnings, cleaned
 
