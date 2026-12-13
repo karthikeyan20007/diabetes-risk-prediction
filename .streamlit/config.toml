@@ -5,7 +5,8 @@ headless = true
 gatherUsageStats = false
 
 [theme]
-primaryColor = "#0f4c5c"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f4f8f9"
-textColor = "#102a30"
+primaryColor = "#134074"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F8FAFC"
+textColor = "#0F172A"
+font = "sans serif"

@@ -1,5 +1,6 @@
-"""Redesigned Streamlit UI components aligned with Phase 8 specifications."""
+"""Phase 1 Healthcare Design System & UI components for Streamlit."""
 
+import html
 from pathlib import Path
 import textwrap
 import matplotlib.pyplot as plt
@@ -16,60 +17,401 @@ ECE_DEFINITION = (
 
 
 def inject_custom_css() -> None:
-    """Apply clean, mobile-friendly healthcare styling."""
+    """Apply unified white, deep-navy, and subtle-blue healthcare UI styling."""
     st.markdown(
         """
         <style>
+        /* --- Typography & Global Canvas --- */
+        html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
+            font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Roboto", sans-serif;
+            color: #0F172A;
+        }
+        [data-testid="stAppViewContainer"] {
+            background-color: #FFFFFF;
+        }
+        [data-testid="stMainBlockContainer"].block-container {
+            max-width: 1200px;
+            padding-top: 4.25rem;
+            padding-bottom: 3rem;
+        }
+        h1, h2, h3 {
+            color: #0B2545;
+            letter-spacing: -0.015em;
+        }
+
+        /* --- Sidebar Navigation & Brand --- */
+        [data-testid="stSidebar"] {
+            background-color: #F8FAFC;
+            border-right: 1px solid #E2E8F0;
+        }
+        @media (min-width: 769px) {
+            [data-testid="stSidebar"][data-collapsed="false"] {
+                min-width: 332px !important;
+            }
+        }
+        [data-testid="stSidebarContent"] {
+            padding: 0 1.1rem 1.5rem 1.25rem !important;
+            scrollbar-gutter: auto !important;
+            overflow-x: hidden !important;
+            box-sizing: border-box !important;
+        }
+        [data-testid="stSidebarUserContent"] {
+            padding: 0.75rem 0.25rem 1.25rem 0.25rem !important;
+            margin-left: 0 !important;
+            transform: none !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        [data-testid="stSidebar"] h1,
+        [data-testid="stSidebar"] h2,
+        [data-testid="stSidebar"] h3,
+        [data-testid="stSidebar"] p,
+        [data-testid="stSidebar"] label {
+            margin-left: 0 !important;
+            transform: none !important;
+            max-width: 100%;
+            overflow-wrap: break-word;
+        }
+        [data-testid="stSidebar"] [data-testid="stRadio"] > div {
+            gap: 0.42rem;
+        }
+        [data-testid="stSidebar"] [data-testid="stRadio"] label {
+            align-items: flex-start !important;
+            padding: 0.25rem 0.35rem;
+            border-radius: 8px;
+            line-height: 1.4;
+            transition: background-color 0.15s ease;
+        }
+        [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {
+            background-color: #EFF6FF;
+        }
+        [data-testid="stSidebar"] [data-testid="stRadio"] label p {
+            font-size: 0.89rem !important;
+            line-height: 1.42 !important;
+            white-space: normal !important;
+        }
+        .sidebar-brand {
+            background: linear-gradient(135deg, #0B2545 0%, #134074 100%);
+            color: #FFFFFF;
+            padding: 0.9rem 1rem;
+            border-radius: 10px;
+            margin-bottom: 0.9rem;
+            box-shadow: 0 2px 8px rgba(11, 37, 69, 0.12);
+        }
+        .sidebar-brand-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #FFFFFF;
+            margin: 0;
+        }
+        .sidebar-brand-sub {
+            font-size: 0.78rem;
+            color: #DBEAFE;
+            margin: 0.2rem 0 0 0;
+        }
+        .sidebar-active-pill {
+            background-color: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            border-left: 4px solid #134074;
+            border-radius: 8px;
+            padding: 0.65rem 0.8rem;
+            margin-top: 0.5rem;
+            font-size: 0.82rem;
+            color: #1E3A8A;
+            line-height: 1.45;
+        }
+
+        /* --- Hero Header --- */
         .main-header {
-            background: linear-gradient(135deg, #0f4c5c 0%, #1b6b7a 100%);
-            color: #ffffff;
-            padding: 1.35rem 1.7rem;
-            border-radius: 12px;
+            background: linear-gradient(135deg, #0B2545 0%, #134074 68%, #1E4E8C 100%);
+            color: #FFFFFF;
+            padding: 1.55rem 1.85rem;
+            border-radius: 14px;
             margin-bottom: 1rem;
+            border: 1px solid rgba(191, 219, 254, 0.25);
+            box-shadow: 0 6px 20px rgba(11, 37, 69, 0.12);
         }
         .main-header h1 {
             margin: 0;
-            font-size: 1.65rem;
-            color: #ffffff;
+            font-size: 1.7rem;
+            font-weight: 700;
+            color: #FFFFFF;
+            line-height: 1.25;
         }
         .main-header p {
-            margin: 0.35rem 0 0 0;
-            color: #e2f1f4;
-            font-size: 0.96rem;
+            margin: 0.45rem 0 0 0;
+            color: #E2E8F0;
+            font-size: 0.95rem;
+            line-height: 1.5;
         }
+        .header-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-top: 0.85rem;
+        }
+        .header-pill {
+            display: inline-block;
+            background-color: rgba(239, 246, 255, 0.14);
+            border: 1px solid rgba(191, 219, 254, 0.35);
+            color: #EFF6FF;
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 0.22rem 0.65rem;
+            border-radius: 999px;
+            letter-spacing: 0.02em;
+        }
+
+        /* --- Educational Disclaimer & Section Headings --- */
         .disclaimer-box {
-            background-color: #fff8e6;
-            border-left: 5px solid #d97706;
-            padding: 0.9rem 1.1rem;
-            border-radius: 8px;
-            margin-bottom: 1rem;
-            color: #3f2e09;
-            font-size: 0.93rem;
+            background-color: #FFFBEB;
+            border: 1px solid #FDE68A;
+            border-left: 5px solid #D97706;
+            padding: 0.95rem 1.15rem;
+            border-radius: 10px;
+            margin-bottom: 1.25rem;
+            color: #78350F;
+            font-size: 0.91rem;
+            line-height: 1.55;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
         }
+        .section-heading {
+            margin: 1.35rem 0 0.55rem 0;
+            padding-bottom: 0.45rem;
+            border-bottom: 2px solid #E2E8F0;
+        }
+        .section-heading-eyebrow {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #1D4ED8;
+            background-color: #EFF6FF;
+            border: 1px solid #DBEAFE;
+            padding: 0.15rem 0.55rem;
+            border-radius: 999px;
+            margin-bottom: 0.35rem;
+        }
+        .section-heading-title {
+            font-size: 1.22rem;
+            font-weight: 700;
+            color: #0B2545;
+            margin: 0;
+        }
+        .form-group-label {
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #134074;
+            border-bottom: 1px solid #E2E8F0;
+            padding-bottom: 0.3rem;
+            margin: 0.25rem 0 0.65rem 0;
+        }
+        .lab-subpanel {
+            background-color: #F8FAFC;
+            border: 1px solid #DBEAFE;
+            border-left: 4px solid #2563EB;
+            border-radius: 10px;
+            padding: 0.7rem 0.95rem;
+            margin: 0.75rem 0 0.5rem 0;
+            font-size: 0.88rem;
+            color: #1E3A8A;
+        }
+
+        /* --- Forms, Inputs & Primary Buttons --- */
+        [data-testid="stForm"] {
+            background-color: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 12px;
+            padding: 1.25rem 1.35rem 1.35rem 1.35rem;
+            box-shadow: 0 2px 12px rgba(11, 37, 69, 0.05);
+        }
+        [data-baseweb="input"] > div,
+        [data-baseweb="select"] > div {
+            border-radius: 8px !important;
+            border-color: #CBD5E1 !important;
+            background-color: #FFFFFF !important;
+        }
+        [data-baseweb="input"] > div:focus-within,
+        [data-baseweb="select"] > div:focus-within {
+            border-color: #2563EB !important;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14) !important;
+        }
+        [data-testid="stFormSubmitButton"] button,
+        .stButton > button[kind="primary"] {
+            background: linear-gradient(135deg, #0B2545 0%, #134074 100%) !important;
+            color: #FFFFFF !important;
+            border: 1px solid #0B2545 !important;
+            border-radius: 8px !important;
+            padding: 0.55rem 1.35rem !important;
+            min-height: 44px;
+            font-weight: 600 !important;
+            letter-spacing: 0.01em;
+            box-shadow: 0 2px 8px rgba(11, 37, 69, 0.16);
+            transition: background 0.15s ease, box-shadow 0.15s ease;
+        }
+        [data-testid="stFormSubmitButton"] button:hover,
+        .stButton > button[kind="primary"]:hover {
+            background: linear-gradient(135deg, #134074 0%, #1D4ED8 100%) !important;
+            border-color: #134074 !important;
+            box-shadow: 0 4px 12px rgba(19, 64, 116, 0.24);
+        }
+
+        /* --- KPI Metric Cards --- */
+        [data-testid="stMetric"] {
+            background-color: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-top: 3px solid #134074;
+            border-radius: 12px;
+            padding: 0.85rem 1rem;
+            box-shadow: 0 2px 8px rgba(11, 37, 69, 0.04);
+        }
+        [data-testid="stMetricLabel"] {
+            font-size: 0.8rem !important;
+            font-weight: 600 !important;
+            color: #475569 !important;
+        }
+        [data-testid="stMetricValue"] {
+            font-size: 1.42rem !important;
+            font-weight: 700 !important;
+            color: #0B2545 !important;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* --- Prediction Result Banners --- */
         .result-banner-pos {
-            background-color: #fef2f2;
-            border-left: 6px solid #dc2626;
-            padding: 1rem 1.2rem;
-            border-radius: 8px;
-            color: #7f1d1d;
-            margin: 0.6rem 0 1rem 0;
+            background-color: #FEF2F2;
+            border: 1px solid #FECACA;
+            border-left: 6px solid #DC2626;
+            padding: 1.1rem 1.3rem;
+            border-radius: 12px;
+            color: #7F1D1D;
+            margin: 0.8rem 0 1rem 0;
+            box-shadow: 0 2px 10px rgba(220, 38, 38, 0.06);
         }
         .result-banner-neg {
-            background-color: #ecfdf5;
+            background-color: #ECFDF5;
+            border: 1px solid #A7F3D0;
             border-left: 6px solid #059669;
-            padding: 1rem 1.2rem;
-            border-radius: 8px;
-            color: #064e3b;
-            margin: 0.6rem 0 1rem 0;
+            padding: 1.1rem 1.3rem;
+            border-radius: 12px;
+            color: #064E3B;
+            margin: 0.8rem 0 1rem 0;
+            box-shadow: 0 2px 10px rgba(5, 150, 105, 0.06);
         }
+        .status-badge-pos, .status-badge-neg {
+            display: inline-block;
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 0.2rem 0.6rem;
+            border-radius: 999px;
+            margin-bottom: 0.45rem;
+        }
+        .status-badge-pos {
+            background-color: #FEE2E2;
+            color: #991B1B;
+            border: 1px solid #FCA5A5;
+        }
+        .status-badge-neg {
+            background-color: #D1FAE5;
+            color: #065F46;
+            border: 1px solid #6EE7B7;
+        }
+        .banner-title {
+            font-size: 1.18rem;
+            font-weight: 700;
+            margin: 0.15rem 0 0.3rem 0;
+        }
+        .banner-meta {
+            font-size: 0.92rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* --- Contextual Neighbor, Guidance, About & Table Cards --- */
         .neighbor-box {
-            background-color: #eef7f9;
-            border-left: 5px solid #0f4c5c;
-            padding: 0.95rem 1.15rem;
-            border-radius: 8px;
-            margin-top: 0.8rem;
-            color: #102a30;
+            background-color: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            border-left: 5px solid #1D4ED8;
+            padding: 1rem 1.2rem;
+            border-radius: 12px;
+            margin-top: 0.85rem;
+            color: #1E293B;
+            font-size: 0.93rem;
+            line-height: 1.55;
+            box-shadow: 0 2px 8px rgba(11, 37, 69, 0.04);
+        }
+        .guidance-card {
+            background-color: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-left: 5px solid #134074;
+            padding: 1rem 1.2rem;
+            border-radius: 12px;
+            margin: 0.5rem 0 0.85rem 0;
+            color: #1E293B;
             font-size: 0.94rem;
+            line-height: 1.6;
+            box-shadow: 0 2px 8px rgba(11, 37, 69, 0.04);
+        }
+        .about-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-top: 3px solid #134074;
+            border-radius: 12px;
+            padding: 1.1rem 1.25rem;
+            margin-bottom: 0.9rem;
+            box-shadow: 0 2px 10px rgba(11, 37, 69, 0.04);
+        }
+        .about-card h3 {
+            margin-top: 0;
+            font-size: 1.05rem;
+            color: #0B2545;
+        }
+        [data-testid="stExpander"] {
+            border: 1px solid #E2E8F0 !important;
+            border-radius: 10px !important;
+            background-color: #FFFFFF !important;
+        }
+        [data-testid="stDataFrame"] {
+            border: 1px solid #E2E8F0;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        /* --- Mobile Responsive Adjustments --- */
+        @media (max-width: 768px) {
+            [data-testid="stMainBlockContainer"].block-container {
+                padding: 3.75rem 0.95rem 2rem 0.95rem;
+            }
+            [data-testid="stSidebarContent"] {
+                padding: 0 0.95rem 1.25rem 1.1rem !important;
+            }
+            .main-header {
+                padding: 1.15rem 1.1rem;
+                border-radius: 12px;
+            }
+            .main-header h1 {
+                font-size: 1.3rem;
+            }
+            .main-header p {
+                font-size: 0.86rem;
+            }
+            [data-testid="stForm"] {
+                padding: 0.9rem 0.85rem;
+            }
+            [data-testid="stMetric"] {
+                padding: 0.7rem 0.8rem;
+                margin-bottom: 0.4rem;
+            }
+            [data-testid="stMetricValue"] {
+                font-size: 1.2rem !important;
+            }
+            .banner-title {
+                font-size: 1.03rem;
+            }
         }
         </style>
         """,
@@ -77,13 +419,31 @@ def inject_custom_css() -> None:
     )
 
 
+def _render_section_heading(eyebrow: str, title: str) -> None:
+    """Render a consistent navy section header with a subtle blue eyebrow tag."""
+    st.markdown(
+        f"""
+        <div class="section-heading">
+            <span class="section-heading-eyebrow">{html.escape(eyebrow)}</span>
+            <h3 class="section-heading-title">{html.escape(title)}</h3>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_header() -> None:
-    """Render top project banner."""
+    """Render top deep-navy healthcare project banner."""
     st.markdown(
         """
         <div class="main-header">
             <h1>Diabetes Risk Prediction &amp; Graph Analysis Explorer</h1>
             <p>Educational Classification Estimate &bull; Cross-Sectional Survey (BRFSS 2015) &amp; Clinical Profiles</p>
+            <div class="header-pills">
+                <span class="header-pill">CDC BRFSS 2015 Survey</span>
+                <span class="header-pill">Clinical Cohorts B1 &amp; B2</span>
+                <span class="header-pill">CatBoost + Similarity Graph Explorer</span>
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -136,7 +496,7 @@ def render_prediction_results(
     pattern_label = _format_pattern_label(cfg, result["above_cutoff"])
 
     # --- SECTION 1: PREDICTION RESULT (TASK 2) ---
-    st.subheader("1. Individual Profile Prediction Result")
+    _render_section_heading("Prediction Output", "1. Individual Profile Prediction Result")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Model Score", f"{result['model_score']:.4f}")
     c2.metric("Frozen Decision Cutoff", f"{result['frozen_threshold']:.4f}")
@@ -144,17 +504,15 @@ def render_prediction_results(
     c4.metric("Dataset Mode", f"Cohort {cfg}")
 
     banner_cls = "result-banner-pos" if result["above_cutoff"] else "result-banner-neg"
-    cmp_word = ">=" if result["above_cutoff"] else "<"
+    badge_cls = "status-badge-pos" if result["above_cutoff"] else "status-badge-neg"
+    cmp_word = "&gt;=" if result["above_cutoff"] else "&lt;"
+    safe_model_name = html.escape(str(result["model_name"]))
     st.markdown(
         f"""
         <div class="{banner_cls}">
-            <div style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em;">
-                Active Model: <strong>{result['model_name']}</strong>
-            </div>
-            <div style="font-size: 1.2rem; font-weight: 700; margin-top: 0.25rem;">
-                {pattern_label}
-            </div>
-            <div style="font-size: 0.92rem; margin-top: 0.25rem;">
+            <span class="{badge_cls}">Active Model: {safe_model_name}</span>
+            <div class="banner-title">{html.escape(pattern_label)}</div>
+            <div class="banner-meta">
                 Score <code>{result['model_score']:.4f}</code> {cmp_word}
                 Frozen Cutoff <code>{result['frozen_threshold']:.4f}</code>
                 (binary Class {result['predicted_class']} pattern).
@@ -205,7 +563,7 @@ def render_prediction_results(
         st.dataframe(gf_df, width="stretch", hide_index=True)
 
     # --- SECTION 2: MODEL PERFORMANCE – HELD-OUT TEST DATA (TASK 3 & TASK 4) ---
-    st.subheader("2. MODEL PERFORMANCE – HELD-OUT TEST DATA")
+    _render_section_heading("Benchmark Metrics", "2. MODEL PERFORMANCE – HELD-OUT TEST DATA")
     hm = result["heldout_metrics"]
     st.caption(
         f"**Individual Prediction vs. Test Evaluation:** Your score above (`{result['model_score']:.4f}`) is the model "
@@ -222,7 +580,7 @@ def render_prediction_results(
     st.info(f"**Calibration Definition:** {ECE_DEFINITION}")
 
     # --- SECTION 3: SHAP EXPLANATION (TASK 6) ---
-    st.subheader("3. Profile Feature Explanation (TreeSHAP)")
+    _render_section_heading("Explainability", "3. Profile Feature Explanation (TreeSHAP)")
     st.caption(
         f"Computed directly from the active **`{result['model_name']}`** model. "
         "Positive values pushed this profile's log-odds score higher; negative values pulled it lower."
@@ -233,16 +591,24 @@ def render_prediction_results(
     neg_df = factors_df[factors_df["shap_log_odds"] <= 0].sort_values("shap_log_odds", ascending=True)
     ordered_df = pd.concat([neg_df, pos_df], axis=0)
 
-    fig, ax = plt.subplots(figsize=(9.0, 4.3))
+    fig, ax = plt.subplots(figsize=(9.2, 4.4))
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#FFFFFF")
     wrapped_labels = [
         textwrap.fill(f"{r['display_name']} ({r['input_value']})", width=30)
         for _, r in ordered_df.iterrows()
     ]
     vals = ordered_df["shap_log_odds"].to_numpy()
-    colors = ["#dc2626" if v > 0 else "#2563eb" for v in vals]
+    colors = ["#DC2626" if v > 0 else "#1D4ED8" for v in vals]
 
-    bars = ax.barh(wrapped_labels, vals, color=colors, edgecolor="#1f2937", linewidth=0.6)
-    ax.axvline(0.0, color="#111827", linewidth=1.1, linestyle="--")
+    bars = ax.barh(wrapped_labels, vals, color=colors, edgecolor="#0F172A", linewidth=0.55, height=0.62)
+    ax.axvline(0.0, color="#0B2545", linewidth=1.15, linestyle="--")
+    ax.grid(axis="x", color="#E2E8F0", linestyle=":", linewidth=0.9, zorder=0)
+    ax.set_axisbelow(True)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#CBD5E1")
+    ax.spines["bottom"].set_color("#CBD5E1")
 
     x_pad = max(0.08, np.max(np.abs(vals)) * 0.22)
     ax.set_xlim(min(0.0, vals.min()) - x_pad, max(0.0, vals.max()) + x_pad)
@@ -257,15 +623,22 @@ def render_prediction_results(
             ha=ha,
             fontsize=9,
             fontweight="bold",
+            color="#0F172A",
         )
 
-    ax.set_xlabel("SHAP Contribution (Log-Odds) — Blue: Pushed Lower (-) | Red: Pushed Higher (+)", fontsize=9.5)
+    ax.set_xlabel(
+        "SHAP Contribution (Log-Odds) — Blue: Pushed Lower (-) | Red: Pushed Higher (+)",
+        fontsize=9.5,
+        color="#334155",
+    )
     ax.set_title(
         f"Top 5 Contributing Features — {result['graph_mode']} (Cohort {cfg})",
-        fontsize=11,
+        fontsize=11.5,
         fontweight="bold",
+        color="#0B2545",
+        pad=10,
     )
-    ax.tick_params(axis="y", labelsize=9)
+    ax.tick_params(axis="both", labelsize=9, colors="#1E293B")
     fig.tight_layout()
     st.pyplot(fig, width="stretch")
     plt.close(fig)
@@ -302,7 +675,10 @@ def render_prediction_results(
         st.dataframe(all_shap_df, width="stretch", hide_index=True)
 
     # --- SECTION 4: SIMILAR PROFILE PANEL (TASK 5) ---
-    st.subheader("4. Contextual Similar Development Profiles (15-Neighbor Demonstration)")
+    _render_section_heading(
+        "Cohort Context",
+        "4. Contextual Similar Development Profiles (15-Neighbor Demonstration)",
+    )
     nb = result["neighbor_summary"]
     dist_str = f"{nb['neighbor_mean_dist']:.6f}"
 
@@ -331,7 +707,7 @@ def render_prediction_results(
         "<strong>Model Isolation Note:</strong> Because <strong>Control CatBoost</strong> is selected, "
         "this 15-neighbor contextual panel is descriptive only and does <strong>not</strong> affect the Control model's prediction."
         if result["model_key"] == "control"
-        else f"<strong>Graph Model Distinction:</strong> Your selected <strong>{result['graph_mode']}</strong> model "
+        else f"<strong>Graph Model Distinction:</strong> Your selected <strong>{html.escape(str(result['graph_mode']))}</strong> model "
         f"uses <code>k = {result['k']}</code> graph-derived input features (shown in Section 1), whereas this contextual "
         f"panel always summarizes the 15-neighbor demonstration for interpretability."
     )
@@ -346,8 +722,8 @@ def render_prediction_results(
     st.markdown(
         f"""
         <div class="neighbor-box">
-            <strong>Matching Methodology:</strong> {nb['distance_metric']}.<br/>
-            <strong>Exact Matching Fields:</strong> <code>{', '.join(nb['matching_fields'])}</code>.<br/>
+            <strong>Matching Methodology:</strong> {html.escape(str(nb['distance_metric']))}.<br/>
+            <strong>Exact Matching Fields:</strong> <code>{html.escape(', '.join(nb['matching_fields']))}</code>.<br/>
             {model_effect_note}{zero_dist_note} Individual development records are never exposed.
         </div>
         """,
@@ -357,23 +733,28 @@ def render_prediction_results(
 
 def render_educational_guidance(result: dict) -> None:
     """Render medically responsible educational guidance (Task 7)."""
-    st.subheader("5. Educational Guidance & Public Health Resources")
+    _render_section_heading("Guidance", "5. Educational Guidance & Public Health Resources")
     pattern_desc = (
         "above the frozen cutoff (positive dataset-label pattern)"
         if result["above_cutoff"]
         else "below the frozen cutoff (negative dataset-label pattern)"
     )
     hm = result["heldout_metrics"]
-    st.write(
-        f"Your profile's model score (`{result['model_score']:.4f}`) falls **{pattern_desc}** for this "
-        f"dataset's recorded label. Because 10-bin calibration analysis on the held-out test set showed low "
-        f"Expected Calibration Error (`ECE = {hm['ece_10bin']:.4f}`), the continuous score aligns closely with "
-        "the dataset's observed recorded-label frequencies across score bins—but it remains a **statistical "
-        "dataset pattern, not a medical diagnosis** and does not tell you whether you have diabetes."
-    )
-    st.write(
-        "Clinical diagnosis of diabetes or prediabetes requires standardized laboratory testing (such as fasting "
-        "plasma glucose, oral glucose tolerance testing, or HbA1c) interpreted by a qualified healthcare professional."
+    st.markdown(
+        f"""
+        <div class="guidance-card">
+            Your profile's model score (<code>{result['model_score']:.4f}</code>) falls
+            <strong>{pattern_desc}</strong> for this dataset's recorded label. Because 10-bin calibration analysis on
+            the held-out test set showed low Expected Calibration Error (<code>ECE = {hm['ece_10bin']:.4f}</code>), the
+            continuous score aligns closely with the dataset's observed recorded-label frequencies across score
+            bins&mdash;but it remains a <strong>statistical dataset pattern, not a medical diagnosis</strong> and does not
+            tell you whether you have diabetes.
+            <br/><br/>
+            Clinical diagnosis of diabetes or prediabetes requires standardized laboratory testing (such as fasting
+            plasma glucose, oral glucose tolerance testing, or HbA1c) interpreted by a qualified healthcare professional.
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
     st.markdown(
         "- **NIDDK (National Institute of Diabetes and Digestive and Kidney Diseases):** "
@@ -388,7 +769,7 @@ def render_educational_guidance(result: dict) -> None:
 
 def render_research_findings(project_root: Path) -> None:
     """Display verified Phase 4-6 results honestly, including null graph gain & B2 bias."""
-    st.header("Research Findings & Statistical Evaluation (Phases 4–6)")
+    _render_section_heading("Empirical Evidence", "Research Findings & Statistical Evaluation (Phases 4–6)")
 
     st.info(
         "**Main Research Conclusion:** Similarity graph features (1-hop and 1&2-hop non-lab neighborhood "
@@ -413,12 +794,13 @@ def render_research_findings(project_root: Path) -> None:
     final_tbl = pd.read_csv(table_dir / "phase6_final_comparison.csv")
     boot_tbl = pd.read_csv(table_dir / "phase6_bootstrap_results.csv")
 
-    st.subheader("Master Held-Out Test Comparison (A, B1, B2)")
+    _render_section_heading("Evaluation Tables", "Master Held-Out Test Comparison (A, B1, B2)")
     st.dataframe(final_tbl, width="stretch")
 
-    st.subheader("1,000-Group Paired Bootstrap 95% Confidence Intervals")
+    _render_section_heading("Significance Testing", "1,000-Group Paired Bootstrap 95% Confidence Intervals")
     st.dataframe(boot_tbl, width="stretch")
 
+    _render_section_heading("Diagnostic Figures", "Bootstrap & Calibration Visualizations")
     col_left, col_right = st.columns(2)
     with col_left:
         st.image(
@@ -435,29 +817,65 @@ def render_research_findings(project_root: Path) -> None:
 
 
 def render_about_page() -> None:
-    """Display project abstract, cohort details, methodology, and limitations."""
-    st.header("About This Project")
-    st.markdown(
-        """
-        ### Research Question
-        *When two people have similar health profiles, can summaries of their surrounding neighborhood in a
-        similarity graph help a classifier (CatBoost) classify recorded diabetes status more accurately?*
+    """Display project abstract, cohort details, methodology, and limitations cleanly."""
+    _render_section_heading("Study Overview", "About This Project")
 
-        ### Deployed Model Configurations (`A`, `B1`, `B2`)
-        All three model families from the research study are exported and validated:
-        1. **Control CatBoost:** Individual profile features only (primary top-AP benchmark).
-        2. **One-Hop Graph CatBoost:** Individual features plus 1-hop development-neighbor summaries.
-        3. **One-Hop + Two-Hop Graph CatBoost:** Individual features plus 1-hop and 2-hop union summaries.
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown(
+            """
+            <div class="about-card">
+                <h3>Research Question</h3>
+                <p><em>When two people have similar health profiles, can summaries of their surrounding neighborhood in a
+                similarity graph help a classifier (CatBoost) classify recorded diabetes status more accurately?</em></p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            """
+            <div class="about-card">
+                <h3>Two Independent Cross-Sectional Cohorts</h3>
+                <ul>
+                    <li><strong>Cohort A — CDC BRFSS 2015 Survey (<code>249,049</code> eligible rows):</strong>
+                        Excluded <code>4,631</code> prediabetes (<code>1</code>) rows, kept <code>0</code>
+                        (<code>213,703</code>) and remapped <code>2</code> to binary <code>Class 1</code> (<code>35,346</code>).</li>
+                    <li><strong>Cohort B — Clinical Dataset (<code>100,000</code> rows):</strong> Evaluated on identical
+                        held-out respondents in <strong>B1</strong> (6 non-lab features) and <strong>B2</strong>
+                        (all 8 features including <code>HbA1c_level</code> and <code>blood_glucose_level</code>).</li>
+                </ul>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-        ### Two Independent Cross-Sectional Cohorts
-        - **Cohort A — CDC BRFSS 2015 Survey (`249,049` eligible rows):** Excluded `4,631` prediabetes (`1`) rows,
-          kept `0` (`213,703`) and remapped `2` to binary `Class 1` (`35,346`).
-        - **Cohort B — Clinical Dataset (`100,000` rows):** Evaluated on identical held-out respondents in
-          **B1** (6 non-lab features) and **B2** (all 8 features including `HbA1c_level` and `blood_glucose_level`).
-
-        ### Methodological Safeguards
-        - **Duplicate-Aware Splitting:** Hashed predictor profiles grouped via 5-fold `StratifiedGroupKFold` (`seed=42`).
-        - **Zero Leakage:** Per-fold preprocessing and training-only non-lab similarity graphs.
-        - **Threshold Policy:** Target precision `0.35` frozen on pooled out-of-fold development predictions (`0.1831` for A Control).
-        """
-    )
+    with c2:
+        st.markdown(
+            """
+            <div class="about-card">
+                <h3>Deployed Model Configurations (<code>A</code>, <code>B1</code>, <code>B2</code>)</h3>
+                <p>All three model families from the research study are exported and validated:</p>
+                <ol>
+                    <li><strong>Control CatBoost:</strong> Individual profile features only (primary top-AP benchmark).</li>
+                    <li><strong>One-Hop Graph CatBoost:</strong> Individual features plus 1-hop development-neighbor summaries.</li>
+                    <li><strong>One-Hop + Two-Hop Graph CatBoost:</strong> Individual features plus 1-hop and 2-hop union summaries.</li>
+                </ol>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            """
+            <div class="about-card">
+                <h3>Methodological Safeguards</h3>
+                <ul>
+                    <li><strong>Duplicate-Aware Splitting:</strong> Hashed predictor profiles grouped via 5-fold
+                        <code>StratifiedGroupKFold</code> (<code>seed=42</code>).</li>
+                    <li><strong>Zero Leakage:</strong> Per-fold preprocessing and training-only non-lab similarity graphs.</li>
+                    <li><strong>Threshold Policy:</strong> Target precision <code>0.35</code> frozen on pooled
+                        out-of-fold development predictions (<code>0.1831</code> for A Control).</li>
+                </ul>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )

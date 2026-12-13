@@ -42,7 +42,14 @@ st.set_page_config(
     page_title="Diabetes Risk Prediction & Graph Analysis Explorer",
     page_icon="🩺",
     layout="wide",
+    initial_sidebar_state="auto",
 )
+
+SIDEBAR_MODEL_LABELS = {
+    "control": "Control CatBoost (Individual Features\u00A0Only)",
+    "1hop": "One-Hop Graph CatBoost (Individual +\u00A01-Hop Summaries)",
+    "2hop": "One-Hop + Two-Hop Graph CatBoost (Individual +\u00A01&2-Hop Summaries)",
+}
 
 
 @st.cache_resource
@@ -93,7 +100,15 @@ CLINICAL_PRESETS = {
 
 def render_survey_mode(bundle, model_mode: str) -> None:
     """Mode A: CDC BRFSS 2015 survey inputs and prediction."""
-    st.header("Mode A: Lifestyle Survey (CDC BRFSS 2015)")
+    st.markdown(
+        """
+        <div class="section-heading">
+            <span class="section-heading-eyebrow">Survey Mode &bull; Cohort A</span>
+            <h2 class="section-heading-title">Mode A: Lifestyle Survey (CDC BRFSS 2015)</h2>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.write(
         "Enter fictional or test survey responses matching the 21 CDC BRFSS 2015 predictor definitions. "
         "All inputs are validated against the Phase 3 data dictionary before scoring."
@@ -105,6 +120,7 @@ def render_survey_mode(bundle, model_mode: str) -> None:
     with st.form("survey_form"):
         c1, c2, c3 = st.columns(3)
         with c1:
+            st.markdown('<div class="form-group-label">Demographics &amp; Cardiometabolic History</div>', unsafe_allow_html=True)
             age_band = st.selectbox(
                 "Age Band (18–24 to 80+)",
                 options=[None] + list(BRFSS_AGE_OPTIONS.keys()),
@@ -119,6 +135,7 @@ def render_survey_mode(bundle, model_mode: str) -> None:
             phys_act = st.selectbox("Physical Activity (Past 30 days)", [0, 1], index=preset["PhysActivity"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
 
         with c2:
+            st.markdown('<div class="form-group-label">Health Status &amp; Clinical Conditions</div>', unsafe_allow_html=True)
             gen_hlth = st.selectbox("General Health (GenHlth)", list(GENHLTH_OPTIONS.keys()), index=preset["GenHlth"] - 1, format_func=lambda v: GENHLTH_OPTIONS[v])
             ment_hlth = st.number_input("Mental Health Unwell Days (0–30)", min_value=0.0, max_value=30.0, value=float(preset["MentHlth"]), step=1.0)
             phys_hlth = st.number_input("Physical Health Unwell Days (0–30)", min_value=0.0, max_value=30.0, value=float(preset["PhysHlth"]), step=1.0)
@@ -128,6 +145,7 @@ def render_survey_mode(bundle, model_mode: str) -> None:
             smoker = st.selectbox("Smoked 100+ Cigarettes Lifetime", [0, 1], index=preset["Smoker"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
 
         with c3:
+            st.markdown('<div class="form-group-label">Diet, Care Access &amp; Socioeconomic</div>', unsafe_allow_html=True)
             fruits = st.selectbox("Consume Fruit 1+ Times/Day", [0, 1], index=preset["Fruits"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
             veggies = st.selectbox("Consume Vegetables 1+ Times/Day", [0, 1], index=preset["Veggies"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
             hvy_alc = st.selectbox("Heavy Alcohol Consumption", [0, 1], index=preset["HvyAlcoholConsump"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
@@ -167,7 +185,15 @@ def render_survey_mode(bundle, model_mode: str) -> None:
 
 def render_clinical_mode(bundle, model_mode: str) -> None:
     """Mode B: Clinical Dataset B1 (6 non-lab features) and B2 (8 features + units)."""
-    st.header("Mode B: Clinical Profile (B1 Non-Lab & B2 With Labs)")
+    st.markdown(
+        """
+        <div class="section-heading">
+            <span class="section-heading-eyebrow">Clinical Mode &bull; Cohorts B1 &amp; B2</span>
+            <h2 class="section-heading-title">Mode B: Clinical Profile (B1 Non-Lab &amp; B2 With Labs)</h2>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     sub_mode = st.radio(
         "Choose Clinical Feature Set",
@@ -193,11 +219,13 @@ def render_clinical_mode(bundle, model_mode: str) -> None:
     with st.form("clinical_form"):
         c1, c2 = st.columns(2)
         with c1:
+            st.markdown('<div class="form-group-label">Patient Demographics &amp; Anthropometrics</div>', unsafe_allow_html=True)
             age = st.number_input("Age (years)", min_value=0.0, max_value=120.0, value=float(preset["age"]), step=1.0)
             bmi = st.number_input("BMI (kg/m²)", min_value=0.0, max_value=200.0, value=float(preset["bmi"]), step=0.5)
             gender = st.selectbox("Gender", options=["Female", "Male", "Other"], index=["Female", "Male", "Other"].index(preset["gender"]))
 
         with c2:
+            st.markdown('<div class="form-group-label">Medical &amp; Smoking History</div>', unsafe_allow_html=True)
             hypertension = st.selectbox("Hypertension History", [0, 1], index=preset["hypertension"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
             heart_disease = st.selectbox("Heart Disease History", [0, 1], index=preset["heart_disease"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
             smoke_options = ["never", "former", "current", "not current", "ever", "No Info", "Other / Unlisted"]
@@ -212,7 +240,15 @@ def render_clinical_mode(bundle, model_mode: str) -> None:
             )
 
         if sub_mode == "B2":
-            st.markdown("#### Required Laboratory Measurements & Units")
+            st.markdown(
+                """
+                <div class="lab-subpanel">
+                    <strong>Required Laboratory Measurements &amp; Units (Cohort B2):</strong>
+                    Enter <code>HbA1c_level</code> in <code>%</code> and <code>blood_glucose_level</code> in <code>mg/dL</code>.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
             l1, l2, l3, l4 = st.columns(4)
             with l1:
                 hba1c = st.number_input("HbA1c Level", min_value=0.0, max_value=30.0, value=float(preset["HbA1c_level"]), step=0.1)
@@ -271,6 +307,15 @@ def main() -> None:
 
     bundle = get_bundle()
 
+    st.sidebar.markdown(
+        """
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-title">Diabetes Risk &amp; Graph Explorer</div>
+            <div class="sidebar-brand-sub">Phase 1 Healthcare Research UI</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.sidebar.title("Navigation")
     page = st.sidebar.radio(
         "Select Section",
@@ -288,10 +333,18 @@ def main() -> None:
         "CatBoost Configuration",
         options=list(MODEL_MODE_OPTIONS.keys()),
         index=0,
-        format_func=lambda k: MODEL_MODE_OPTIONS[k],
+        format_func=lambda k: SIDEBAR_MODEL_LABELS[k],
+    )
+    st.sidebar.markdown(
+        f"""
+        <div class="sidebar-active-pill">
+            <strong>Active Configuration:</strong><br/>{SIDEBAR_MODEL_LABELS[model_mode]}
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
     st.sidebar.caption(
-        "All 3 model configurations (`Control`, `1-Hop`, `1&2-Hop`) use frozen development-fitted CatBoost models "
+        "All 3 configurations (Control, 1-Hop, 1&2-Hop) use frozen development-fitted CatBoost models "
         "and frozen Phase 4–5 cutoffs. Control CatBoost achieved the highest held-out Test AP across A, B1, and B2."
     )
 
