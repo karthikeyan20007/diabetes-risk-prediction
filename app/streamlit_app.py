@@ -110,11 +110,17 @@ def render_survey_mode(bundle, model_mode: str) -> None:
         unsafe_allow_html=True,
     )
     st.write(
-        "Enter fictional or test survey responses matching the 21 CDC BRFSS 2015 predictor definitions. "
-        "All inputs are validated against the Phase 3 data dictionary before scoring."
+        "Answer the questions below using the choices that best match the survey information. "
+        "The fields are pre-filled with a fictional example, so review and replace them before submitting. "
+        "This research demo compares a profile with patterns in the survey dataset; it does not diagnose diabetes."
     )
 
-    preset_name = st.selectbox("Load a Fictional Sample Profile (Optional)", list(SURVEY_PRESETS.keys()))
+    preset_name = st.selectbox(
+        "Optional: fill the form with a fictional example",
+        list(SURVEY_PRESETS.keys()),
+        help="These are made-up examples for demonstrating the app. Selecting one fills the fields; you can edit every answer."
+    )
+    st.caption("Tip: Check every field before submitting. The sample values are not your personal health information.")
     preset = SURVEY_PRESETS[preset_name]
 
     with st.form("survey_form"):
@@ -127,7 +133,11 @@ def render_survey_mode(bundle, model_mode: str) -> None:
                 index=list(BRFSS_AGE_OPTIONS.keys()).index(preset["Age"]) + 1,
                 format_func=lambda v: "— Select Age Band —" if v is None else BRFSS_AGE_OPTIONS[v],
             )
-            bmi = st.number_input("BMI (kg/m²)", min_value=0.0, max_value=200.0, value=float(preset["BMI"]), step=0.5)
+            bmi = st.number_input(
+                "Body Mass Index (BMI)",
+                min_value=0.0, max_value=200.0, value=float(preset["BMI"]), step=0.5,
+                help="Enter BMI as a number in kg/m². If you do not know your BMI, use a trusted BMI calculator or leave this example value only for a demo."
+            )
             sex = st.radio("Reported Sex", options=[0, 1], index=preset["Sex"], format_func=lambda x: "Female (0)" if x == 0 else "Male (1)", horizontal=True)
             high_bp = st.selectbox("High Blood Pressure (HighBP)", [0, 1], index=preset["HighBP"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
             high_chol = st.selectbox("High Cholesterol (HighChol)", [0, 1], index=preset["HighChol"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
@@ -136,7 +146,13 @@ def render_survey_mode(bundle, model_mode: str) -> None:
 
         with c2:
             st.markdown('<div class="form-group-label">Health Status &amp; Clinical Conditions</div>', unsafe_allow_html=True)
-            gen_hlth = st.selectbox("General Health (GenHlth)", list(GENHLTH_OPTIONS.keys()), index=preset["GenHlth"] - 1, format_func=lambda v: GENHLTH_OPTIONS[v])
+            gen_hlth = st.selectbox(
+                "How would you rate your general health?",
+                list(GENHLTH_OPTIONS.keys()),
+                index=preset["GenHlth"] - 1,
+                format_func=lambda v: GENHLTH_OPTIONS[v],
+                help="Choose the description that best matches the survey response."
+            )
             ment_hlth = st.number_input("Mental Health Unwell Days (0–30)", min_value=0.0, max_value=30.0, value=float(preset["MentHlth"]), step=1.0)
             phys_hlth = st.number_input("Physical Health Unwell Days (0–30)", min_value=0.0, max_value=30.0, value=float(preset["PhysHlth"]), step=1.0)
             diff_walk = st.selectbox("Difficulty Walking / Stairs", [0, 1], index=preset["DiffWalk"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
@@ -154,7 +170,7 @@ def render_survey_mode(bundle, model_mode: str) -> None:
             edu = st.selectbox("Education Level", list(EDUCATION_OPTIONS.keys()), index=preset["Education"] - 1, format_func=lambda v: EDUCATION_OPTIONS[v])
             inc = st.selectbox("Household Income Scale", list(INCOME_OPTIONS.keys()), index=preset["Income"] - 1, format_func=lambda v: INCOME_OPTIONS[v])
 
-        submitted = st.form_submit_button("Estimate Survey Model Score", type="primary")
+        submitted = st.form_submit_button("Show my profile's research result", type="primary")
 
     if submitted:
         raw_input = {
@@ -213,19 +229,24 @@ def render_clinical_mode(bundle, model_mode: str) -> None:
             "the dataset's recorded label rather than future risk prediction."
         )
 
-    preset_name = st.selectbox("Load a Fictional Clinical Preset (Optional)", list(CLINICAL_PRESETS.keys()))
+    preset_name = st.selectbox(
+        "Optional: fill the form with a fictional example",
+        list(CLINICAL_PRESETS.keys()),
+        help="These examples are fictional and only demonstrate the app. Selecting one fills the fields; you can edit every answer."
+    )
+    st.caption("Review all pre-filled values before submitting. Use the B1/B2 selector to choose which research feature set to demonstrate.")
     preset = CLINICAL_PRESETS[preset_name]
 
     with st.form("clinical_form"):
         c1, c2 = st.columns(2)
         with c1:
-            st.markdown('<div class="form-group-label">Patient Demographics &amp; Anthropometrics</div>', unsafe_allow_html=True)
+            st.markdown('<div class="form-group-label">About the Person</div>', unsafe_allow_html=True)
             age = st.number_input("Age (years)", min_value=0.0, max_value=120.0, value=float(preset["age"]), step=1.0)
             bmi = st.number_input("BMI (kg/m²)", min_value=0.0, max_value=200.0, value=float(preset["bmi"]), step=0.5)
             gender = st.selectbox("Gender", options=["Female", "Male", "Other"], index=["Female", "Male", "Other"].index(preset["gender"]))
 
         with c2:
-            st.markdown('<div class="form-group-label">Medical &amp; Smoking History</div>', unsafe_allow_html=True)
+            st.markdown('<div class="form-group-label">Health and Smoking History</div>', unsafe_allow_html=True)
             hypertension = st.selectbox("Hypertension History", [0, 1], index=preset["hypertension"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
             heart_disease = st.selectbox("Heart Disease History", [0, 1], index=preset["heart_disease"], format_func=lambda x: "No (0)" if x == 0 else "Yes (1)")
             smoke_options = ["never", "former", "current", "not current", "ever", "No Info", "Other / Unlisted"]
@@ -243,8 +264,9 @@ def render_clinical_mode(bundle, model_mode: str) -> None:
             st.markdown(
                 """
                 <div class="lab-subpanel">
-                    <strong>Required Laboratory Measurements &amp; Units (Cohort B2):</strong>
-                    Enter <code>HbA1c_level</code> in <code>%</code> and <code>blood_glucose_level</code> in <code>mg/dL</code>.
+                    <strong>Lab test values (B2 only):</strong>
+                    Enter HbA1c as a percentage (%) and blood glucose in mg/dL.
+                    Use the units shown on the lab report. Do not convert units in this form.
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -261,7 +283,7 @@ def render_clinical_mode(bundle, model_mode: str) -> None:
         else:
             hba1c, hba1c_unit, glucose, glucose_unit = None, None, None, None
 
-        submitted = st.form_submit_button(f"Estimate Model {sub_mode} Score", type="primary")
+        submitted = st.form_submit_button("Show my profile's research result", type="primary")
 
     if submitted:
         smoke_val = custom_smoke if smoking_choice == "Other / Unlisted" else smoking_choice
