@@ -496,6 +496,13 @@ def _format_pattern_label(config_name: str, above_cutoff: bool) -> str:
     )
 
 
+_PLAIN_MODEL_LABELS = {
+    "control": "Standard model (individual details only)",
+    "1hop": "Graph model — 1-Hop (adds nearby profile patterns)",
+    "2hop": "Extended graph model — 1&2-Hop (adds wider profile patterns)",
+}
+
+
 def render_prediction_results(
     result: dict,
     user_bmi: float,
@@ -504,14 +511,27 @@ def render_prediction_results(
     branch_comparison_rows: list[dict] | None = None,
 ) -> None:
     """Display redesigned prediction, held-out performance, SHAP, and neighbor panels."""
-    for w in warnings:
-        st.warning(w)
-
     cfg = result["dataset_config"]
     has_missing = bool(result.get("has_missing", False))
 
+    for w in warnings:
+        if w.startswith("Some optional answers ("):
+            if result.get("inconclusive", False):
+                st.warning(
+                    "Some answers were marked 'Not sure'. To avoid guessing, the app checked several realistic "
+                    "possibilities using patterns from the research data. Because these possibilities produced "
+                    "different results, the final result may be uncertain."
+                )
+            else:
+                st.warning(
+                    "Some answers were marked 'Not sure'. To avoid guessing, the app checked realistic "
+                    "possibilities using patterns from the research data before reaching this result."
+                )
+        else:
+            st.warning(w)
+
     # --- SECTION 1: PLAIN-LANGUAGE PREDICTION RESULT ---
-    _render_section_heading("Your Result", "What the model found in this profile")
+    _render_section_heading("Your Result", "What this profile looks like compared with the study records")
 
     if has_missing:
         scen = result["scenario_summary"]
@@ -519,126 +539,145 @@ def render_prediction_results(
         n_eval = scen["n_scenarios_evaluated"]
         n_total = scen["total_possible_combinations"]
         if result["inconclusive"]:
-            outcome_title = "INCONCLUSIVE / CUTOFF-SENSITIVE"
+            outcome_title = "We couldn't reach a clear result"
             if is_exact:
                 outcome_explanation = (
-                    f"All {n_eval} possible combinations for your 'Not sure' answer(s) were evaluated "
-                    f"(exact Cartesian evaluation). The model score ranged from {result['min_score']:.4f} to "
-                    f"{result['max_score']:.4f}, crossing the comparison point ({result['frozen_threshold']:.4f}). "
-                    "No positive or negative classification is forced."
+                    "Because some answers were marked 'Not sure', we tested all "
+                    f"{n_eval} realistic combinations from the study data instead of guessing one answer. "
+                    "Depending on those missing details, some combinations looked more like records labelled with "
+                    "diabetes while others looked more like records not labelled with diabetes. "
+                    "Because the answer could go either way, we cannot give a clear single result."
                 )
             else:
                 outcome_explanation = (
-                    f"Only {n_eval} sampled scenarios (seed={scen['seed']}) were evaluated out of {n_total:,} "
-                    f"total possible combinations. Across those {n_eval} sampled scenarios, scores ranged from "
-                    f"{result['min_score']:.4f} to {result['max_score']:.4f}, crossing the comparison point "
-                    f"({result['frozen_threshold']:.4f}). Minimum and maximum scores reflect the sampled scenarios, "
-                    "not every mathematically possible combination."
+                    "Because several answers were marked 'Not sure', there were too many possible combinations "
+                    f"({n_total:,} total) to test every one, so we checked {n_eval} realistic examples from the study data. "
+                    "Some examples landed on one side of the model's comparison point and others landed on the opposite side. "
+                    "Because the missing details change the outcome, we cannot give a clear single result "
+                    "(note: the score range in the research details reflects those 64 checked scenarios, not every possible combination)."
                 )
             banner_cls = "result-banner-inc"
             badge_cls = "status-badge-inc"
         else:
+            side_plain = (
+                "records labelled with diabetes"
+                if result["above_cutoff"]
+                else "records not labelled with diabetes"
+            )
+            outcome_title = (
+                "This profile is more similar to records labelled with diabetes in the research dataset."
+                if result["above_cutoff"]
+                else "This profile is more similar to records not labelled with diabetes in the research dataset."
+            )
             if is_exact:
-                outcome_title = (
-                    "The profile matches the dataset's positive label pattern (Robust across all possible combinations)"
-                    if result["above_cutoff"]
-                    else "The profile matches the dataset's negative label pattern (Robust across all possible combinations)"
-                )
-                side_desc = "at or above" if result["above_cutoff"] else "below"
                 outcome_explanation = (
-                    f"Robust across all possible combinations: all {n_eval} possible combinations were evaluated "
-                    f"and every score stayed {side_desc} the comparison point ({result['frozen_threshold']:.4f}), "
-                    f"ranging from {result['min_score']:.4f} to {result['max_score']:.4f}."
+                    "Because some answers were marked 'Not sure', we tested all "
+                    f"{n_eval} realistic combinations from the study data instead of guessing a single value. "
+                    f"Every possible combination stayed on the same side of the model's comparison point, consistently "
+                    f"aligning with {side_plain}. This compares patterns in study data and is not a medical diagnosis."
                 )
             else:
-                label_side = "positive" if result["above_cutoff"] else "negative"
-                outcome_title = (
-                    f"Profile aligns with the dataset's {label_side} label pattern — "
-                    f"Consistent across the {n_eval} sampled scenarios (not exhaustive across all possible combinations)"
-                )
                 outcome_explanation = (
-                    f"Consistent across the {n_eval} sampled scenarios (not exhaustive across all possible combinations). "
-                    f"Only {n_eval} scenarios (seed={scen['seed']}) were evaluated out of {n_total:,} total possible "
-                    f"combinations; minimum ({result['min_score']:.4f}) and maximum ({result['max_score']:.4f}) scores "
-                    f"reflect the sampled scenarios, not every mathematically possible combination "
-                    f"(comparison point: {result['frozen_threshold']:.4f})."
+                    "Because several answers were marked 'Not sure', there were too many combinations to test every one "
+                    f"({n_total:,} total), so we checked {n_eval} realistic scenarios from the study data. "
+                    f"Every checked scenario stayed on the same side — aligning with {side_plain}. "
+                    f"Because only {n_eval} of {n_total:,} combinations were tested, untested combinations could still differ, "
+                    "and this comparison is not a medical diagnosis or personal probability."
                 )
             banner_cls = "result-banner-pos" if result["above_cutoff"] else "result-banner-neg"
             badge_cls = "status-badge-pos" if result["above_cutoff"] else "status-badge-neg"
     else:
         outcome_title = (
-            "The profile matches the dataset's positive label pattern"
+            "This profile is more similar to records labelled with diabetes in the research dataset."
             if result["above_cutoff"]
-            else "The profile matches the dataset's negative label pattern"
+            else "This profile is more similar to records not labelled with diabetes in the research dataset."
         )
         outcome_explanation = (
-            "The model score reached or passed the comparison point used in this research dataset."
+            "The model compared the details you entered with survey or clinical records in the research dataset. "
+            "Based on those patterns, this profile scored at or above the model's comparison point, so it resembles "
+            "records labelled with diabetes more closely than typical non-diabetes records in the study. "
+            "This is a research pattern comparison, not a medical diagnosis or your actual probability of having diabetes."
             if result["above_cutoff"]
-            else "The model score stayed below the comparison point used in this research dataset."
+            else "The model compared the details you entered with survey or clinical records in the research dataset. "
+            "Based on those patterns, this profile scored below the model's comparison point, so it resembles "
+            "records not labelled with diabetes more closely. "
+            "This is a research pattern comparison, not a medical diagnosis or your actual probability of having diabetes."
         )
         banner_cls = "result-banner-pos" if result["above_cutoff"] else "result-banner-neg"
         badge_cls = "status-badge-pos" if result["above_cutoff"] else "status-badge-neg"
 
-    safe_model_name = html.escape(str(result["model_name"]))
+    plain_badge = (
+        "Uncertain result"
+        if (has_missing and result["inconclusive"])
+        else "Research study comparison"
+    )
     st.markdown(
         f"""
         <div class="{banner_cls}">
-            <span class="{badge_cls}">Selected research model: {safe_model_name}</span>
+            <span class="{badge_cls}">{html.escape(plain_badge)}</span>
             <div class="banner-title">{html.escape(outcome_title)}</div>
             <div class="banner-meta">{html.escape(outcome_explanation)}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+    active_plain_model = _PLAIN_MODEL_LABELS.get(result["model_key"], str(result["graph_mode"]))
+    st.caption(f"**Prediction generated by:** {active_plain_model}")
 
     if has_missing:
         scen = result["scenario_summary"]
         is_exact = scen["sampling_method"] == "exact_cartesian"
         n_eval = scen["n_scenarios_evaluated"]
         n_total = scen["total_possible_combinations"]
-        u1, u2, u3, u4 = st.columns(4)
-        u1.metric("Weighted Score", f"{result['weighted_score']:.4f}")
-        u2.metric("Minimum Score", f"{result['min_score']:.4f}")
-        u3.metric("Maximum Score", f"{result['max_score']:.4f}")
-        u4.metric("Evaluated Scenarios", f"{n_eval} / {n_total:,}")
-        coverage_note = (
-            f"All {n_eval} possible combinations were evaluated (exact Cartesian)."
-            if is_exact
-            else (
-                f"Only {n_eval} scenarios (seed={scen['seed']}) were evaluated out of {n_total:,} total possible "
-                "combinations; minimum and maximum scores reflect the sampled scenarios, not every mathematically possible combination."
+        if result["inconclusive"]:
+            uncertainty_plain = (
+                f"**Why there isn't a clear result:** Answers marked 'Not sure' leave gaps that matter for this profile. "
+                f"We checked {'all ' + str(n_eval) + ' possible combinations' if is_exact else f'{n_eval} out of {n_total:,} realistic combinations'}, "
+                "and some fell above while others fell below the comparison line. See **Advanced research details** below for scores."
             )
-        )
-        st.caption(
-            f"**Scenario Evaluation Scope:** {coverage_note} "
-            f"Weights use empirical Cohort A development-data distributions from **{scen['stratum_description']}**. "
-            f"{scen['independence_note']}"
-        )
+        elif is_exact:
+            uncertainty_plain = (
+                f"**Why 'Not sure' answers were tested:** Instead of filling missing answers with one average guess, "
+                f"we checked all {n_eval} possible combinations. Every one pointed the same way. "
+                "See **Advanced research details** below for the exact scores."
+            )
+        else:
+            uncertainty_plain = (
+                f"**Why 'Not sure' answers add uncertainty:** With many missing answers, there are {n_total:,} possible combinations. "
+                f"We checked {n_eval} realistic possibilities; all {n_eval} pointed the same way, though untested combinations were not exhaustively checked. "
+                "See **Advanced research details** below for the sampled score range."
+            )
+        st.caption(uncertainty_plain)
 
     st.info(
         "**Please remember:** This is a machine-learning comparison with labels in the study dataset. "
-        "It is not a diagnosis, does not confirm whether you have diabetes, and should not be used "
+        "It is not a diagnosis, does not tell you whether you have diabetes or your true medical probability, and should not be used "
         "to make treatment decisions. A healthcare professional can assess your health using appropriate tests."
     )
 
     if result["near_threshold"] and not result.get("inconclusive", False):
         st.warning(
-            "This result is close to the model's comparison point. A small change in the entered information "
-            "could change which dataset-label pattern the model selects."
+            "**Close to the dividing line:** This result sits very close to the model's comparison point. "
+            "Small changes in the answers you entered (such as BMI, age, or blood pressure) could flip which study group "
+            "the profile looks closer to, so treat this result as borderline rather than clear-cut."
         )
 
     with st.sidebar.expander("How was this result calculated?", expanded=False):
         st.markdown("**Your model's calculation**")
         if has_missing:
-            st.metric("Weighted score (scenario average)", f"{result['weighted_score']:.4f}")
+            st.metric("Weighted scenario score", f"{result['weighted_score']:.4f}")
             st.metric("Scenario score range", f"{result['min_score']:.4f} – {result['max_score']:.4f}")
+            st.metric(
+                "Evaluated scenarios",
+                f"{result['scenario_summary']['n_scenarios_evaluated']} / {result['scenario_summary']['total_possible_combinations']:,}",
+            )
         else:
             st.metric("Model score (not a personal diagnosis)", f"{result['model_score']:.4f}")
-        st.metric("Dataset comparison point", f"{result['frozen_threshold']:.4f}")
+        st.metric("Frozen decision cutoff / comparison point", f"{result['frozen_threshold']:.4f}")
         st.caption(
             "The model compares its score with a fixed value chosen during research validation. "
-            "Meeting or passing that value selects the positive dataset-label pattern; a lower score "
-            "selects the negative dataset-label pattern. The score is not your probability of having diabetes."
+            "Meeting or passing that value puts a profile in the diabetes-labelled study group; a lower score "
+            "puts it in the non-diabetes study group. The score is not your probability of having diabetes."
         )
         st.markdown("**Model details**")
         st.write(f"Dataset: Cohort {cfg}")
@@ -648,20 +687,50 @@ def render_prediction_results(
 
     with st.expander("Advanced research details: model comparison and technical inputs"):
         st.write(f"**Model configuration:** {result['graph_mode']}")
+        st.write(f"**Model name:** {result['model_name']}")
         st.write(f"**Dataset mode:** Cohort {cfg}")
         if has_missing:
             scen = result["scenario_summary"]
+            is_exact = scen["sampling_method"] == "exact_cartesian"
+            n_eval = scen["n_scenarios_evaluated"]
+            n_total = scen["total_possible_combinations"]
+            st.write(f"**Answers marked 'Not sure' ({len(result['missing_fields'])}):** {', '.join(result['missing_fields'])}")
+            u1, u2, u3, u4 = st.columns(4)
+            u1.metric("Weighted Score", f"{result['weighted_score']:.4f}")
+            u2.metric("Minimum Score", f"{result['min_score']:.4f}")
+            u3.metric("Maximum Score", f"{result['max_score']:.4f}")
+            u4.metric("Evaluated Scenarios", f"{n_eval} / {n_total:,}")
+
             st.write(f"**Weighted scenario score:** {result['weighted_score']:.4f}")
-            st.write(f"**Score range (min – max):** {result['min_score']:.4f} – {result['max_score']:.4f}")
-            scope_lbl = (
-                f"All {scen['n_scenarios_evaluated']} possible combinations (exact Cartesian)"
-                if scen["sampling_method"] == "exact_cartesian"
-                else f"{scen['n_scenarios_evaluated']} sampled out of {scen['total_possible_combinations']:,} possible combinations (seed={scen['seed']})"
+            st.write(f"**Minimum / maximum scenario scores:** {result['min_score']:.4f} – {result['max_score']:.4f}")
+            st.write(f"**Number of evaluated scenarios:** {n_eval} / {n_total:,}")
+            if is_exact:
+                sampling_desc = (
+                    f"Exact Cartesian evaluation across all {n_eval} possible combinations. "
+                    + (
+                        "Classification is robust across all possible combinations."
+                        if not result["inconclusive"]
+                        else "Scores cross the frozen cutoff across combinations (inconclusive)."
+                    )
+                )
+            else:
+                consistency_desc = (
+                    f"Consistent across the {n_eval} sampled scenarios (not exhaustive across all possible combinations)."
+                    if not result["inconclusive"]
+                    else "Sampled scenarios cross the frozen cutoff (inconclusive)."
+                )
+                sampling_desc = (
+                    f"Deterministic sampling (seed={scen['seed']}) of {n_eval} scenarios out of {n_total:,} total possible combinations. "
+                    f"Minimum and maximum scores reflect the sampled scenarios, not every mathematically possible combination. {consistency_desc}"
+                )
+            st.write(f"**Sampling method:** {sampling_desc}")
+            st.write(
+                f"**Empirical weights & independence assumptions:** Weights use Cohort A development-data distributions from "
+                f"**{scen['stratum_description']}**. {scen['independence_note']}"
             )
-            st.write(f"**Evaluated scenarios:** {scope_lbl}")
         else:
             st.write(f"**Model score:** {result['model_score']:.4f}")
-        st.write(f"**Frozen decision cutoff:** {result['frozen_threshold']:.4f}")
+        st.write(f"**Frozen decision cutoff / comparison point:** {result['frozen_threshold']:.4f}")
         if branch_comparison_rows:
             st.caption(
                 "All three model pathways process the same validated profile independently. "
@@ -675,20 +744,35 @@ def render_prediction_results(
             )
             st.dataframe(gf_df, width="stretch", hide_index=True)
 
-    # --- SECTION 2: MODEL PERFORMANCE – HELD-OUT TEST DATA (TASK 3 & TASK 4) ---
-    _render_section_heading("Benchmark Metrics", "2. MODEL PERFORMANCE – HELD-OUT TEST DATA")
-    hm = result["heldout_metrics"]
-    st.caption(
-        f"**Individual Prediction vs. Test Evaluation:** Your score above (`{result['model_score']:.4f}`) is the model "
-        f"output for **one profile**. The metrics below summarize **`{result['model_name']}`** evaluated once across "
-        f"the held-out Cohort `{cfg}` test set (`N = {hm['test_N']:,}`, prevalence `{hm['test_pos_pct']:.2f}%`)."
+    # --- SECTION 2: STANDARD CONTROL MODEL BENCHMARKS – HELD-OUT TEST DATA ---
+    _render_section_heading(
+        "Standard Control Benchmarks",
+        "2. STANDARD CONTROL MODEL PERFORMANCE – HELD-OUT TEST DATA",
     )
+    ctrl_hm = result.get("control_heldout_metrics") or result["heldout_metrics"]
+    ctrl_name = result.get("control_model_name", "CatBoost (Control)")
+    if result["model_key"] == "control":
+        st.caption(
+            f"**Standard Control Model Research Benchmarks:** Your profile's score (shown in the research details "
+            f"expanders above) is the output for **one profile**. The metrics below summarize the **Standard Control** "
+            f"model (`{ctrl_name}`) evaluated once across the held-out Cohort `{cfg}` test set "
+            f"(`N = {ctrl_hm['test_N']:,}`, prevalence `{ctrl_hm['test_pos_pct']:.2f}%`)."
+        )
+    else:
+        st.caption(
+            f"**Standard Control Model Research Benchmarks (Reference Baseline):** Your current prediction above was "
+            f"generated by **{active_plain_model}**. The five metrics below are the **Standard Control** model "
+            f"(`{ctrl_name}`) benchmarks evaluated on the held-out Cohort `{cfg}` test set "
+            f"(`N = {ctrl_hm['test_N']:,}`, prevalence `{ctrl_hm['test_pos_pct']:.2f}%`) — they do **not** belong "
+            f"to the selected Graph model. See **Advanced research details** above to compare held-out Test AP across "
+            "all three models."
+        )
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Average Precision (AP)", f"{hm['test_ap']:.4f}")
-    m2.metric("Brier Score", f"{hm['brier_score']:.4f}")
-    m3.metric("10-Bin ECE", f"{hm['ece_10bin']:.4f}")
-    m4.metric("Recall @ Cutoff", f"{hm['recall']:.4f}")
-    m5.metric("Precision @ Cutoff", f"{hm['precision']:.4f}")
+    m1.metric("Standard Control AP", f"{ctrl_hm['test_ap']:.4f}")
+    m2.metric("Standard Control Brier", f"{ctrl_hm['brier_score']:.4f}")
+    m3.metric("Standard Control 10-Bin ECE", f"{ctrl_hm['ece_10bin']:.4f}")
+    m4.metric("Standard Control Recall @ Cutoff", f"{ctrl_hm['recall']:.4f}")
+    m5.metric("Standard Control Precision @ Cutoff", f"{ctrl_hm['precision']:.4f}")
 
     st.info(f"**Calibration Definition:** {ECE_DEFINITION}")
 
@@ -697,15 +781,15 @@ def render_prediction_results(
     if has_missing:
         n_scen = result["scenario_summary"]["n_scenarios_evaluated"]
         st.caption(
-            f"Scenario-weighted mean influences calculated across `{n_scen}` evaluated plausible answers from "
-            f"**`{result['model_name']}`**. Fields marked `Not sure (scenario-weighted)` reflect averages over "
-            "empirical scenarios rather than a single entered answer; bars to the right raised the average log-odds "
-            "and bars to the left lowered it."
+            f"Scenario-weighted mean influences calculated across `{n_scen}` evaluated plausible answers from the "
+            f"selected **{active_plain_model}** (`{result['graph_mode']}`). Fields marked `Not sure (scenario-weighted)` "
+            "reflect averages over empirical scenarios rather than a single entered answer; bars to the right raised "
+            "the average log-odds and bars to the left lowered it."
         )
     else:
         st.caption(
-            f"These are the five strongest influences calculated by the selected **`{result['model_name']}`** model. "
-            "Bars to the right pushed the model score higher; bars to the left pushed it lower. "
+            f"These are the five strongest influences calculated by the selected **{active_plain_model}** "
+            f"(`{result['graph_mode']}`). Bars to the right pushed the model score higher; bars to the left pushed it lower. "
             "These are statistical model influences, not proof that a factor caused diabetes."
         )
 
@@ -955,7 +1039,7 @@ def render_educational_guidance(result: dict) -> None:
         "- [CDC: Diabetes Basics](https://www.cdc.gov/diabetes/about/)"
     )
 
-    hm = result["heldout_metrics"]
+    ctrl_hm = result.get("control_heldout_metrics") or result["heldout_metrics"]
     with st.expander("Research note: how reliable are the model scores?"):
         st.write(
             "The research team also checked how closely model scores aligned with the recorded "
@@ -963,8 +1047,8 @@ def render_educational_guidance(result: dict) -> None:
             "model behaviour across a dataset; it does not measure your personal chance of having diabetes."
         )
         st.caption(
-            f"10-bin Expected Calibration Error (ECE): {hm['ece_10bin']:.4f}. "
-            "This is a held-out research metric, not an individual health measurement."
+            f"Standard Control model 10-bin Expected Calibration Error (ECE): {ctrl_hm['ece_10bin']:.4f}. "
+            "This is a held-out research benchmark for the Standard Control model, not an individual health measurement."
         )
 
     st.caption(

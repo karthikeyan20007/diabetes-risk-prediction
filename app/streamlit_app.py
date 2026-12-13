@@ -127,6 +127,7 @@ def render_survey_mode(bundle, model_mode: str) -> None:
     if "survey_bmi_input" not in st.session_state or st.session_state.get("survey_last_preset") != preset_name:
         st.session_state["survey_bmi_input"] = float(preset["BMI"])
         st.session_state["survey_last_preset"] = preset_name
+        st.session_state.pop("survey_last_submission", None)
 
     with st.expander("Need help finding your BMI? Calculate it from height (cm) and weight (kg)", expanded=False):
         st.caption(
@@ -364,19 +365,28 @@ def render_survey_mode(bundle, model_mode: str) -> None:
         }
         ok, errors, warnings, cleaned = validate_survey_input(raw_input)
         if not ok:
+            st.session_state.pop("survey_last_submission", None)
             for err in errors:
                 st.error(err)
         else:
-            result = predict_profile(cleaned, "A", bundle, model_mode=model_mode)
-            branches = predict_all_branches(cleaned, "A", bundle)
-            render_prediction_results(
-                result,
-                cleaned["BMI"],
-                int(cleaned["HighBP"]),
-                warnings,
-                branch_comparison_rows=branches,
-            )
-            render_educational_guidance(result)
+            st.session_state["survey_last_submission"] = {
+                "cleaned": cleaned,
+                "warnings": warnings,
+                "branches": predict_all_branches(cleaned, "A", bundle),
+            }
+
+    active_survey = st.session_state.get("survey_last_submission")
+    if active_survey is not None:
+        cleaned = active_survey["cleaned"]
+        result = predict_profile(cleaned, "A", bundle, model_mode=model_mode)
+        render_prediction_results(
+            result,
+            cleaned["BMI"],
+            int(cleaned["HighBP"]),
+            active_survey["warnings"],
+            branch_comparison_rows=active_survey["branches"],
+        )
+        render_educational_guidance(result)
 
 
 def render_clinical_mode(bundle, model_mode: str) -> None:
@@ -416,6 +426,13 @@ def render_clinical_mode(bundle, model_mode: str) -> None:
     )
     st.caption("Review all pre-filled values before submitting. Use the B1/B2 selector to choose which research feature set to demonstrate.")
     preset = CLINICAL_PRESETS[preset_name]
+    if (
+        st.session_state.get("clinical_last_sub_mode") != sub_mode
+        or st.session_state.get("clinical_last_preset") != preset_name
+    ):
+        st.session_state["clinical_last_sub_mode"] = sub_mode
+        st.session_state["clinical_last_preset"] = preset_name
+        st.session_state.pop("clinical_last_submission", None)
 
     with st.form("clinical_form"):
         c1, c2 = st.columns(2)
@@ -487,19 +504,29 @@ def render_clinical_mode(bundle, model_mode: str) -> None:
 
         ok, errors, warnings, cleaned = validate_clinical_input(raw_input, mode=sub_mode)
         if not ok:
+            st.session_state.pop("clinical_last_submission", None)
             for err in errors:
                 st.error(err)
         else:
-            result = predict_profile(cleaned, sub_mode, bundle, model_mode=model_mode)
-            branches = predict_all_branches(cleaned, sub_mode, bundle)
-            render_prediction_results(
-                result,
-                cleaned["bmi"],
-                int(cleaned["hypertension"]),
-                warnings,
-                branch_comparison_rows=branches,
-            )
-            render_educational_guidance(result)
+            st.session_state["clinical_last_submission"] = {
+                "sub_mode": sub_mode,
+                "cleaned": cleaned,
+                "warnings": warnings,
+                "branches": predict_all_branches(cleaned, sub_mode, bundle),
+            }
+
+    active_clin = st.session_state.get("clinical_last_submission")
+    if active_clin is not None and active_clin.get("sub_mode") == sub_mode:
+        cleaned = active_clin["cleaned"]
+        result = predict_profile(cleaned, sub_mode, bundle, model_mode=model_mode)
+        render_prediction_results(
+            result,
+            cleaned["bmi"],
+            int(cleaned["hypertension"]),
+            active_clin["warnings"],
+            branch_comparison_rows=active_clin["branches"],
+        )
+        render_educational_guidance(result)
 
 
 def main() -> None:

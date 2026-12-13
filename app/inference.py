@@ -378,6 +378,7 @@ def _predict_cohort_a_with_scenarios(
         factor_rows = []
         neighbor_summary = None
 
+    control_meta = bundle.metadata["models"]["A"]["control"]
     return {
         "dataset_config": "A",
         "model_key": model_mode,
@@ -402,6 +403,8 @@ def _predict_cohort_a_with_scenarios(
         "near_threshold": bool(inconclusive or abs(weighted_score - threshold) <= 0.05),
         "scenario_summary": scenario_meta,
         "heldout_metrics": _heldout_metrics_dict(meta),
+        "control_heldout_metrics": _heldout_metrics_dict(control_meta),
+        "control_model_name": control_meta["model_name"],
         "top_factors": factor_rows[:5],
         "all_shap_factors": factor_rows,
         "graph_features_used": graph_features_used,
@@ -491,6 +494,7 @@ def predict_profile(
         factor_rows = []
         neighbor_summary = None
 
+    control_meta = bundle.metadata["models"][config_name]["control"]
     return {
         "dataset_config": config_name,
         "model_key": model_mode,
@@ -515,6 +519,8 @@ def predict_profile(
         "near_threshold": abs(score - threshold) <= 0.05,
         "scenario_summary": None,
         "heldout_metrics": _heldout_metrics_dict(meta),
+        "control_heldout_metrics": _heldout_metrics_dict(control_meta),
+        "control_model_name": control_meta["model_name"],
         "top_factors": factor_rows[:5],
         "all_shap_factors": factor_rows,
         "graph_features_used": graph_features_used,
