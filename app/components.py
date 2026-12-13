@@ -584,10 +584,11 @@ def render_prediction_results(
     st.info(f"**Calibration Definition:** {ECE_DEFINITION}")
 
     # --- SECTION 3: SHAP EXPLANATION (TASK 6) ---
-    _render_section_heading("Explainability", "3. Profile Feature Explanation (TreeSHAP)")
+    _render_section_heading("What Influenced the Result?", "3. Details That Moved the Model Score")
     st.caption(
-        f"Computed directly from the active **`{result['model_name']}`** model. "
-        "Positive values pushed this profile's log-odds score higher; negative values pulled it lower."
+        f"These are the five strongest influences calculated by the selected **`{result['model_name']}`** model. "
+        "Bars to the right pushed the model score higher; bars to the left pushed it lower. "
+        "These are statistical model influences, not proof that a factor caused diabetes."
     )
 
     factors_df = pd.DataFrame(result["top_factors"])
@@ -631,7 +632,7 @@ def render_prediction_results(
         )
 
     ax.set_xlabel(
-        "SHAP Contribution (Log-Odds) — Blue: Pushed Lower (-) | Red: Pushed Higher (+)",
+        "Influence on the model score — Left: Lower | Right: Higher",
         fontsize=9.5,
         color="#334155",
     )
@@ -649,14 +650,14 @@ def render_prediction_results(
 
     col_pos, col_neg = st.columns(2)
     with col_pos:
-        st.markdown("**Factors Pushing Prediction Higher (+)**")
+        st.markdown("**Details that moved the score higher**")
         if len(pos_df) == 0:
             st.caption("None among the top 5 factors.")
         else:
             for _, r in pos_df.iloc[::-1].iterrows():
                 st.write(f"- **{r['display_name']}** (`{r['input_value']}`): `{r['shap_log_odds']:+.4f}`")
     with col_neg:
-        st.markdown("**Factors Pushing Prediction Lower (-)**")
+        st.markdown("**Details that moved the score lower**")
         if len(neg_df) == 0:
             st.caption("None among the top 5 factors.")
         else:
@@ -681,27 +682,27 @@ def render_prediction_results(
     # --- SECTION 4: SIMILAR PROFILE PANEL (TASK 5) ---
     _render_section_heading(
         "Cohort Context",
-        "4. Contextual Similar Development Profiles (15-Neighbor Demonstration)",
+        "4. Compare with Similar Research Profiles (15 Reference Records)",
     )
     nb = result["neighbor_summary"]
     dist_str = f"{nb['neighbor_mean_dist']:.6f}"
 
     s1, s2, s3 = st.columns(3)
-    s1.metric("Retrieved Similar Profiles", f"{nb['n_similar_profiles']}")
-    s2.metric("Mean Scaled Euclidean Distance", dist_str)
-    s3.metric("Neighbor Avg BMI", f"{nb['neighbor_avg_bmi']:.2f} kg/m²")
+    s1.metric("Similar reference profiles", f"{nb['n_similar_profiles']}")
+    s2.metric("Average BMI in similar profiles", f"{nb['neighbor_avg_bmi']:.2f} kg/m²")
+    s3.metric("Reporting high blood pressure", f"{nb['neighbor_htn_pct']:.1f}%")
 
     compare_tbl = pd.DataFrame(
         [
             {
                 "Characteristic": "Body Mass Index (BMI, kg/m²)",
-                "Your Entered Profile": f"{user_bmi:.2f}",
-                f"{nb['n_similar_profiles']}-Neighbor Development Average": f"{nb['neighbor_avg_bmi']:.2f}",
+                "Your Profile": f"{user_bmi:.2f}",
+                "Average in Similar Profiles": f"{nb['neighbor_avg_bmi']:.2f}",
             },
             {
-                "Characteristic": "High Blood Pressure / Hypertension History",
-                "Your Entered Profile": "Yes (1)" if user_htn == 1 else "No (0)",
-                f"{nb['n_similar_profiles']}-Neighbor Development Average": f"{nb['neighbor_htn_pct']:.1f}% reporting Yes",
+                "Characteristic": "High Blood Pressure History",
+                "Your Profile": "Yes" if user_htn == 1 else "No",
+                "Average in Similar Profiles": f"{nb['neighbor_htn_pct']:.1f}% reporting Yes",
             },
         ]
     )
@@ -723,12 +724,19 @@ def render_prediction_results(
         else " A displayed distance of <code>0.000000</code> indicates an exact match on the matching features."
     )
 
+    with st.expander("How are similar profiles selected?"):
+        st.write(f"Each entered profile is compared with reference records using {nb['distance_metric']}.")
+        st.write("The system summarizes the 15 closest records using BMI and high-blood-pressure history. It does not reveal individual records.")
+        st.write("A smaller average distance means the selected reference records are closer to the entered profile across the matching fields.")
+        st.caption(f"Matching fields: {', '.join(nb['matching_fields'])}. Average scaled distance: {dist_str}.")
+
     st.markdown(
         f"""
         <div class="neighbor-box">
-            <strong>Matching Methodology:</strong> {html.escape(str(nb['distance_metric']))}.<br/>
-            <strong>Exact Matching Fields:</strong> <code>{html.escape(', '.join(nb['matching_fields']))}</code>.<br/>
+            These are aggregate summaries from the 15 closest reference profiles in the research dataset.
+            They are shown for context only and do not change your model result or indicate a diagnosis.<br/>
             {model_effect_note}{zero_dist_note} Individual development records are never exposed.
+            The technical matching method and fields are available in the details below.
         </div>
         """,
         unsafe_allow_html=True,
