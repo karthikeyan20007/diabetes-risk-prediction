@@ -781,38 +781,49 @@ def render_prediction_results(
 
 
 def render_educational_guidance(result: dict) -> None:
-    """Render medically responsible educational guidance (Task 7)."""
-    _render_section_heading("Guidance", "5. Educational Guidance & Public Health Resources")
-    pattern_desc = (
-        "above the frozen cutoff (positive dataset-label pattern)"
-        if result["above_cutoff"]
-        else "below the frozen cutoff (negative dataset-label pattern)"
-    )
-    hm = result["heldout_metrics"]
+    """Render plain-language educational guidance with optional research detail."""
+    _render_section_heading("Helpful Information", "What should you take away from this result?")
+
     st.markdown(
-        f"""
+        """
         <div class="guidance-card">
-            Your profile's model score (<code>{result['model_score']:.4f}</code>) falls
-            <strong>{pattern_desc}</strong> for this dataset's recorded label. Because 10-bin calibration analysis on
-            the held-out test set showed low Expected Calibration Error (<code>ECE = {hm['ece_10bin']:.4f}</code>), the
-            continuous score aligns closely with the dataset's observed recorded-label frequencies across score
-            bins&mdash;but it remains a <strong>statistical dataset pattern, not a medical diagnosis</strong> and does not
-            tell you whether you have diabetes.
+            <strong>This is a research result, not a health check.</strong><br/>
+            The app compares the information entered with patterns found in its research dataset.
+            It cannot tell you whether you have diabetes, predict whether you will develop it,
+            or replace a medical assessment.
             <br/><br/>
-            Clinical diagnosis of diabetes or prediabetes requires standardized laboratory testing (such as fasting
-            plasma glucose, oral glucose tolerance testing, or HbA1c) interpreted by a qualified healthcare professional.
+            <strong>What can you do next?</strong><br/>
+            If you are concerned about diabetes or your health, speak with a qualified healthcare
+            professional. They can decide whether tests such as HbA1c or blood glucose are appropriate
+            and explain what the results mean for you.
+            <br/><br/>
+            Do not start, stop, or change medication or treatment based on this app.
         </div>
         """,
         unsafe_allow_html=True,
     )
+
     st.markdown(
-        "- **NIDDK (National Institute of Diabetes and Digestive and Kidney Diseases):** "
-        "[Diabetes Tests & Diagnosis](https://www.niddk.nih.gov/health-information/diabetes/overview/tests-diagnosis)\n"
-        "- **CDC (Centers for Disease Control and Prevention):** "
-        "[Diabetes Basics & Prevention Overview](https://www.cdc.gov/diabetes/about/)"
+        "**Learn more from trusted health organisations:**\n"
+        "- [NIDDK: Diabetes Tests & Diagnosis](https://www.niddk.nih.gov/health-information/diabetes/overview/tests-diagnosis)\n"
+        "- [CDC: Diabetes Basics](https://www.cdc.gov/diabetes/about/)"
     )
+
+    hm = result["heldout_metrics"]
+    with st.expander("Research note: how reliable are the model scores?"):
+        st.write(
+            "The research team also checked how closely model scores aligned with the recorded "
+            "dataset labels across groups of test records. This is called calibration. It describes "
+            "model behaviour across a dataset; it does not measure your personal chance of having diabetes."
+        )
+        st.caption(
+            f"10-bin Expected Calibration Error (ECE): {hm['ece_10bin']:.4f}. "
+            "This is a held-out research metric, not an individual health measurement."
+        )
+
     st.caption(
-        "This educational tool does not provide medication instructions, treatment plans, or individualized medical advice."
+        "This educational tool does not provide medication instructions, treatment plans, "
+        "or individualized medical advice."
     )
 
 
