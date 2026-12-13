@@ -596,55 +596,92 @@ def render_prediction_results(
     neg_df = factors_df[factors_df["shap_log_odds"] <= 0].sort_values("shap_log_odds", ascending=True)
     ordered_df = pd.concat([neg_df, pos_df], axis=0)
 
-    fig, ax = plt.subplots(figsize=(9.2, 4.4))
-    fig.patch.set_facecolor("#FFFFFF")
-    ax.set_facecolor("#FFFFFF")
+    # A redesigned diverging SHAP panel. Only presentation changes here:
+    # the original signed SHAP values and model calculations remain untouched.
+    fig, ax = plt.subplots(figsize=(10.2, 5.0))
+    fig.patch.set_facecolor("#F8FAFC")
+    ax.set_facecolor("#F8FAFC")
+
     wrapped_labels = [
-        textwrap.fill(f"{r['display_name']} ({r['input_value']})", width=30)
+        textwrap.fill(f"{r['display_name']}  ·  {r['input_value']}", width=34)
         for _, r in ordered_df.iterrows()
     ]
     vals = ordered_df["shap_log_odds"].to_numpy()
-    colors = ["#DC2626" if v > 0 else "#1D4ED8" for v in vals]
+    bar_colors = ["#E8795A" if v > 0 else "#4776B8" for v in vals]
+    y_positions = np.arange(len(ordered_df))
 
-    bars = ax.barh(wrapped_labels, vals, color=colors, edgecolor="#0F172A", linewidth=0.55, height=0.62)
-    ax.axvline(0.0, color="#0B2545", linewidth=1.15, linestyle="--")
-    ax.grid(axis="x", color="#E2E8F0", linestyle=":", linewidth=0.9, zorder=0)
+    bars = ax.barh(
+        y_positions,
+        vals,
+        color=bar_colors,
+        height=0.56,
+        edgecolor="none",
+        zorder=3,
+    )
+    ax.axvline(0, color="#334155", linewidth=1.35, zorder=2)
+    ax.xaxis.grid(True, color="#DCE4EE", linewidth=0.8, linestyle="-", zorder=0)
     ax.set_axisbelow(True)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.spines["left"].set_color("#CBD5E1")
-    ax.spines["bottom"].set_color("#CBD5E1")
 
-    x_pad = max(0.08, np.max(np.abs(vals)) * 0.22)
-    ax.set_xlim(min(0.0, vals.min()) - x_pad, max(0.0, vals.max()) + x_pad)
-    for bar, v in zip(bars, vals):
-        ha = "left" if v >= 0 else "right"
-        offset = x_pad * 0.08 if v >= 0 else -x_pad * 0.08
-        ax.text(
-            v + offset,
-            bar.get_y() + bar.get_height() / 2.0,
-            f"{v:+.4f}",
-            va="center",
-            ha=ha,
-            fontsize=9,
-            fontweight="bold",
-            color="#0F172A",
-        )
+    ax.set_yticks(y_positions)
+    ax.set_yticklabels(wrapped_labels, fontsize=9.5, color="#26364A")
+    ax.tick_params(axis="y", length=0, pad=12)
+    ax.tick_params(axis="x", labelsize=8.5, colors="#64748B", length=0, pad=8)
 
-    ax.set_xlabel(
-        "Influence on the model score — Left: Lower | Right: Higher",
-        fontsize=9.5,
-        color="#334155",
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+
+    max_abs = max(float(np.max(np.abs(vals))) if len(vals) else 0.0, 0.0001)
+    x_pad = max_abs * 0.42
+    ax.set_xlim(-max_abs - x_pad, max_abs + x_pad)
+    ax.set_xlabel("Signed influence on the model score (SHAP log-odds)", fontsize=9, color="#64748B", labelpad=12)
+
+    for bar, value in zip(bars, vals):
+        y = bar.get_y() + bar.get_height() / 2
+        if value >= 0:
+            ax.text(
+                value + max_abs * 0.045, y, f"+{value:.4f}",
+                va="center", ha="left", fontsize=9, fontweight="bold", color="#A94E37",
+            )
+        else:
+            ax.text(
+                value - max_abs * 0.045, y, f"{value:.4f}",
+                va="center", ha="right", fontsize=9, fontweight="bold", color="#315F99",
+            )
+
+    from matplotlib.patches import Patch
+    legend_items = [
+        Patch(facecolor="#E8795A", label="Raised the model score"),
+        Patch(facecolor="#4776B8", label="Lowered the model score"),
+    ]
+    ax.legend(
+        handles=legend_items,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.16),
+        ncol=2,
+        frameon=False,
+        fontsize=9,
+        labelcolor="#475569",
+        handlelength=1.2,
+        columnspacing=2.0,
     )
     ax.set_title(
-        f"Top 5 Contributing Features — {result['graph_mode']} (Cohort {cfg})",
-        fontsize=11.5,
+        "What pushed the score up or down?",
+        loc="left",
+        fontsize=14,
         fontweight="bold",
-        color="#0B2545",
-        pad=10,
+        color="#102A43",
+        pad=27,
     )
-    ax.tick_params(axis="both", labelsize=9, colors="#1E293B")
-    fig.tight_layout()
+    ax.text(
+        0.0, 1.055,
+        f"Top 5 influences  ·  {result['graph_mode']}  ·  Cohort {cfg}",
+        transform=ax.transAxes,
+        fontsize=9,
+        color="#64748B",
+        va="bottom",
+    )
+    ax.invert_yaxis()
+    fig.subplots_adjust(left=0.34, right=0.96, top=0.78, bottom=0.17)
     st.pyplot(fig, width="stretch")
     plt.close(fig)
 
